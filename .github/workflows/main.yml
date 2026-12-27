@@ -1,0 +1,24 @@
+name: Debug Ubuntu
+
+on:
+  workflow_dispatch:  # lets you run it manually from Actions tab
+
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350 # set this, max is 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup stuff (optional)
+        run: |
+          sudo apt-get update
+          # sudo apt-get install -y whatever-you-need
+          uname -a
+          pwd
+          ls -la
+
+      - name: Start SSH session
+        uses: mxschmitt/action-tmate@v3
+        with:
+          limit-access-to-actor: true # IMPORTANT: only your GitHub SSH keys can connect
