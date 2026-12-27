@@ -6,12 +6,40 @@ on:
 jobs:
   debug:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
       - name: Start SSH session
-        uses: owenthereal/action-upterm@v1
-        with:
-          limit-access-to-actor: true
-          limit-access-to-users: YOUR_GITHUB_USERNAME
+        run: |
+          set -e
+          # Your public keys from GitHub, only you can connect
+          curl -fsSL https://github.com/lindkey80-beep.keys -o /tmp/keys
+          echo "Keys found:"
+          cat /tmp/keys
+          if [ ! -s /tmp/keys ]; then
+            echo "ERROR: No SSH keys on github.com/lindkey80-beep"
+            echo "Add one at github.com/settings/keys first"
+            exit 1
+          fi
+
+          # Download tmate binary, no apt
+          curl -fsSL https://github.com/tmate-io/tmate/releases/download/2.4.0/tmate-2.4.0-static-linux-amd64.tar.xz -o /tmp/tmate.tar.xz
+          tar -xf /tmp/tmate.tar.xz -C /tmp
+          TMATE=/tmp/tmate-2.4.0-static-linux-amd64/tmate
+          chmod +x "$TMATE"
+
+          "$TMATE" -a /tmp/keys -S /tmp/tmate.sock new-session -d
+          "$TMATE" -S /tmp/tmate.sock wait tmate-ready
+
+          echo ""
+          echo "=================================="
+          echo "SSH COMMAND, copy this to Termux:"
+          "$TMATE" -S /tmp/tmate.sock display -p '#{tmate_ssh}'
+          echo "=================================="
+          echo ""
+
+          # Keep runner alive while session exists
+          while [ -S /tmp/tmate.sock ]; do
+            sleep 10
+          done
