@@ -14,32 +14,36 @@ jobs:
         run: |
           set -e
           # Your public keys from GitHub, only you can connect
-          curl -fsSL https://github.com/lindkey80-beep.keys -o /tmp/keys
-          echo "Keys found:"
-          cat /tmp/keys
+          curl -fsSL --max-time 30 https://github.com/lindkey80-beep.keys -o /tmp/keys
           if [ ! -s /tmp/keys ]; then
             echo "ERROR: No SSH keys on github.com/lindkey80-beep"
-            echo "Add one at github.com/settings/keys first"
+            exit 1
+          fi
+          echo "Keys found"
+
+          echo "Downloading tmate..."
+          curl -fsSL --max-time 120 https://github.com/tmate-io/tmate/releases/download/2.4.0/tmate-2.4.0-static-linux-amd64.tar.xz -o /tmp/tmate.tar.xz
+          tar -xf /tmp/tmate.tar.xz -C /tmp
+          TMATE=/tmp/tmate-2.4.0-static-linux-amd64/tmate
+
+          # Runner's own key, used by tmate to reach its server
+          mkdir -p ~/.ssh
+          [ -f ~/.ssh/id_rsa ] || ssh-keygen -q -t rsa -N "" -f ~/.ssh/id_rsa
+
+          echo "Connecting to tmate..."
+          "$TMATE" -a /tmp/keys -S /tmp/tmate.sock new-session -d
+          if ! timeout 60 "$TMATE" -S /tmp/tmate.sock wait tmate-ready; then
+            echo "tmate did not connect. Messages:"
+            timeout 10 "$TMATE" -S /tmp/tmate.sock show-messages || true
             exit 1
           fi
 
-          # Download tmate binary, no apt
-          curl -fsSL https://github.com/tmate-io/tmate/releases/download/2.4.0/tmate-2.4.0-static-linux-amd64.tar.xz -o /tmp/tmate.tar.xz
-          tar -xf /tmp/tmate.tar.xz -C /tmp
-          TMATE=/tmp/tmate-2.4.0-static-linux-amd64/tmate
-          chmod +x "$TMATE"
-
-          "$TMATE" -a /tmp/keys -S /tmp/tmate.sock new-session -d
-          "$TMATE" -S /tmp/tmate.sock wait tmate-ready
-
-          echo ""
           echo "=================================="
           echo "SSH COMMAND, copy this to Termux:"
           "$TMATE" -S /tmp/tmate.sock display -p '#{tmate_ssh}'
           echo "=================================="
-          echo ""
 
           # Keep runner alive while session exists
-          while [ -S /tmp/tmate.sock ]; do
+          while "$TMATE" -S /tmp/tmate.sock has-session 2>/dev/null; do
             sleep 10
           done
