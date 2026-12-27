@@ -1,134 +1,24 @@
-name: Start AI Model Server
+name: Debug Ubuntu
 
 on:
-  workflow_dispatch:
-
-permissions:
-  contents: read
+  workflow_dispatch:  # lets you run it manually from Actions tab
 
 jobs:
-  inference:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 350
-
+  debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350 # set this, max is 360
     steps:
-      - name: Build and start AI server
-        shell: bash
-        env:
-          API_KEY: ${{ secrets.API_KEY }}
+      - uses: actions/checkout@v4
+
+      - name: Setup stuff (optional)
         run: |
-          set -Eeuo pipefail
-
-          if [[ -z "$API_KEY" ]]; then
-            echo "API_KEY secret missing"
-            exit 1
-          fi
-
           sudo apt-get update
-          sudo apt-get install -y git cmake build-essential libcurl4-openssl-dev libssl-dev curl wget
+          # sudo apt-get install -y whatever-you-need
+          uname -a
+          pwd
+          ls -la
 
-          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git
-
-          cmake -S llama.cpp -B llama.cpp/build -DCMAKE_BUILD_TYPE=Release
-          cmake --build llama.cpp/build --config Release --parallel 4 --target llama-server
-
-          mkdir -p models
-
-          wget -q --show-progress \
-            -O models/model.gguf \
-            "https://huggingface.co/BlossomsAI/Qwen2.5-Coder-7B-Instruct-Uncensored-GGUF/resolve/main/q4_k_m.gguf"
-
-          wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb -O /tmp/cloudflared.deb
-          sudo dpkg -i /tmp/cloudflared.deb
-
-          TUNNEL_PID=""
-          SERVER_PID=""
-
-          cleanup() {
-            [[ -z "$SERVER_PID" ]] || kill "$SERVER_PID" 2>/dev/null || true
-            [[ -z "$TUNNEL_PID" ]] || kill "$TUNNEL_PID" 2>/dev/null || true
-          }
-          trap cleanup EXIT
-
-          ./llama.cpp/build/bin/llama-server \
-            -m models/model.gguf \
-            --host 127.0.0.1 \
-            --port 8080 \
-            --alias qwen2.5-coder-7b-uncensored \
-            --ctx-size 4096 \
-            --n-predict 512 \
-            --threads 4 \
-            --threads-batch 4 \
-            --parallel 1 \
-            --api-key "$API_KEY" \
-            > server.log 2>&1 &
-
-          SERVER_PID=$!
-
-          echo "Waiting for model..."
-
-          READY=0
-          for i in $(seq 1 120); do
-            if curl -fsS http://127.0.0.1:8080/health >/dev/null; then
-              READY=1
-              break
-            fi
-
-            kill -0 "$SERVER_PID" 2>/dev/null || {
-              cat server.log
-              exit 1
-            }
-            sleep 2
-          done
-
-          if [[ "$READY" != "1" ]]; then
-            cat server.log
-            exit 1
-          fi
-
-          echo "Model loaded successfully"
-
-          cloudflared tunnel \
-            --url http://127.0.0.1:8080 \
-            --no-autoupdate \
-            > tunnel.log 2>&1 &
-
-          TUNNEL_PID=$!
-
-          URL=""
-          for i in $(seq 1 120); do
-            URL=$(grep -oE 'https://[-a-zA-Z0-9]+\.trycloudflare\.com' tunnel.log | head -1 || true)
-
-            if [[ -n "$URL" ]]; then
-              break
-            fi
-
-            kill -0 "$TUNNEL_PID" 2>/dev/null || {
-              cat tunnel.log
-              exit 1
-            }
-            sleep 2
-          done
-
-          if [[ -z "$URL" ]]; then
-            cat tunnel.log
-            exit 1
-          fi
-
-          echo "MODEL API ONLINE"
-          echo "API URL: $URL"
-          echo "CHAT: $URL/v1/chat/completions"
-
-          while true; do
-            kill -0 "$SERVER_PID" 2>/dev/null || {
-              cat server.log
-              exit 1
-            }
-
-            kill -0 "$TUNNEL_PID" 2>/dev/null || {
-              cat tunnel.log
-              exit 1
-            }
-
-            sleep 30
-          done
+      - name: Start SSH session
+        uses: mxschmitt/action-tmate@v3
+        with:
+          limit-access-to-actor: true # IMPORTANT: only your GitHub SSH keys can connect
