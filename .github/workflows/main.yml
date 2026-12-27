@@ -10,12 +10,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup stuff
-        run: |
-          uname -a
-          pwd
-          ls -la
-
       - name: Start SSH session
-        run: |
-          curl -sSf https://sshx.io/get | sh -s run
+        uses: owenthereal/action-upterm@v1
+        with:
+          limit-access-to-actor: true
+          limit-access-to-users: YOUR_GITHUB_USERNAME
