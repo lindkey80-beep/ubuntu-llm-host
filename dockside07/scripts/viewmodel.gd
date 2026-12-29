@@ -142,130 +142,94 @@ const HAND_ANCHORS := {
 
 
 class HandRig:
+	# Riposte skinned 16-bone hand (palm + 4 fingers x 3 phalanges + thumb metacarpal/proximal/distal).
+	# Hand-local frame: fingers -Z, back of hand +Y, thumb side = side * X (+1 left, -1 right).
+	const DIGIT_BONES := [
+		["IndexBase", "IndexMid", "IndexTip"],
+		["MiddleBase", "MiddleMid", "MiddleTip"],
+		["RingBase", "RingMid", "RingTip"],
+		["PinkyBase", "PinkyMid", "PinkyTip"],
+	]
+	const DIGIT_CONV := [0.0, 0.04, 0.09, 0.16]
+	const THUMB_DIR := Vector3(0.6, -0.05, -0.8)
+	const THUMB_NAIL := Vector3(0.9, 0.4, 0.15)
+
 	var root: Node3D
 	var side := 1
-	var fingers: Array = []
-	var thumb_root: Node3D
-	var thumb_joints: Array = []
-	var base_mats: Dictionary = {}
+	var skeleton: Skeleton3D
+	var digit_bones: Array = []
+	var thumb_meta := -1
+	var thumb_prox := -1
+	var thumb_dist := -1
+	var thumb_rest := Quaternion.IDENTITY
 	var phase := 0.0
 
 	func _init(parent: Node3D, p_side: int, mats: Dictionary) -> void:
 		side = p_side
-		base_mats = mats
 		root = Node3D.new()
 		root.name = "HandRig"
 		parent.add_child(root)
+		var path := "res://assets/models/fp_hand_%s.glb" % ("l" if side > 0 else "r")
+		var inst: Node3D = (load(path) as PackedScene).instantiate()
+		root.add_child(inst)
+		skeleton = inst.find_child("Skeleton3D", true, false) as Skeleton3D
 		var glove: Material = mats.glove
-		var plate: Material = mats.plate
-		var rubber: Material = mats.rubber
-		var team: Material = mats.team
+		for mi in inst.find_children("*", "MeshInstance3D", true, false):
+			var mesh_inst: MeshInstance3D = mi
+			mesh_inst.material_override = glove
+			mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		digit_bones.clear()
+		for names in DIGIT_BONES:
+			var row: Array = []
+			for bone_name in names:
+				row.append(skeleton.find_bone(bone_name))
+			digit_bones.append(row)
+		thumb_meta = skeleton.find_bone("ThumbMeta")
+		thumb_prox = skeleton.find_bone("ThumbProx")
+		thumb_dist = skeleton.find_bone("ThumbDist")
+		thumb_rest = _thumb_rest_q(side)
 
-		# --- palm / back-of-hand shell / reinforced panels ---
-		var unit := SphereMesh.new()
-		unit.radius = 0.5
-		unit.height = 1.0
-		unit.radial_segments = 16
-		unit.rings = 8
-		_add_mesh(unit, glove, Vector3(0, 0, 0.003), Vector3(0.090, 0.043, 0.108))
-		_add_mesh(unit, glove, Vector3(side * 0.028, -0.009, -0.010), Vector3(0.046, 0.036, 0.058))
-		_add_mesh(unit, plate, Vector3(0, 0.016, -0.004), Vector3(0.074, 0.021, 0.072))
-		_add_mesh(unit, rubber, Vector3(0, -0.015, -0.006), Vector3(0.072, 0.016, 0.074))
-		# knuckle guard pads
-		var xs := [side * 0.030, side * 0.010, -side * 0.010, -side * 0.030]
-		for x in xs:
-			_add_mesh(unit, plate, Vector3(x, 0.020, -0.041), Vector3(0.016, 0.011, 0.019))
+	func _thumb_rest_q(s: int) -> Quaternion:
+		var z := Vector3(-THUMB_DIR.x * s, -THUMB_DIR.y, -THUMB_DIR.z).normalized()
+		var y := Vector3(THUMB_NAIL.x * s, THUMB_NAIL.y, THUMB_NAIL.z)
+		y = (y - z * y.dot(z)).normalized()
+		var x := y.cross(z)
+		return Basis(x, y, z).get_rotation_quaternion()
 
-		# --- four articulated fingers (proximal / middle / distal) ---
-		var lens := [0.038, 0.028, 0.022]
-		var rads := [0.0092, 0.0084, 0.0076]
+	func _thumb_q(T: Array) -> Quaternion:
+		var t2: float = float(T[2]) if T.size() > 2 else 0.0
+		var t3: float = float(T[3]) if T.size() > 3 else 0.0
+		var t4: float = float(T[4]) if T.size() > 4 else 0.0
+		var out := Quaternion(Vector3(0, 1, 0), t2 * side)
+		var d := Vector3(THUMB_DIR.x * side, THUMB_DIR.y, THUMB_DIR.z).normalized()
+		d = out * d
+		var axis := Vector3(0, 1, 0).cross(d)
+		if axis.length_squared() > 1e-8:
+			out = Quaternion(axis.normalized(), t3) * out
+		out = out * thumb_rest
+		out = out * Quaternion(Vector3(0, 0, 1), side * (0.5 * t2 + 0.3 * t3 + t4))
+		if T.size() > 7 and (float(T[5]) != 0.0 or float(T[6]) != 0.0 or float(T[7]) != 0.0):
+			var e := Quaternion(Vector3(1, 0, 0), float(T[5])) * Quaternion(Vector3(0, 1, 0), float(T[6]) * side) * Quaternion(Vector3(0, 0, 1), float(T[7]) * side)
+			out = e * out
+		return out
+
+	func set_pose(curls: Array, thumb: Array, spread := 0.0, press := 0.0, trig := 0.0) -> void:
 		for i in 4:
-			var j0 := Node3D.new()
-			j0.name = "Finger%d" % i
-			j0.position = Vector3(xs[i], 0.001, -0.048)
-			root.add_child(j0)
-			var j1 := Node3D.new()
-			j1.position = Vector3(0, 0, -lens[0])
-			j0.add_child(j1)
-			var j2 := Node3D.new()
-			j2.position = Vector3(0, 0, -lens[1])
-			j1.add_child(j2)
-			var joints := [j0, j1, j2]
-			for seg in 3:
-				var cap := CapsuleMesh.new()
-				cap.radius = rads[seg]
-				cap.height = lens[seg] + rads[seg] * 1.55
-				cap.radial_segments = 8
-				cap.rings = 2
-				var mi := MeshInstance3D.new()
-				mi.mesh = cap
-				mi.material_override = rubber if seg == 2 else glove
-				mi.position = Vector3(0, 0, -lens[seg] * 0.5)
-				mi.rotation.x = PI * 0.5
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				joints[seg].add_child(mi)
-			fingers.append(joints)
-
-		# --- thumb opposing chain ---
-		thumb_root = Node3D.new()
-		thumb_root.name = "Thumb"
-		thumb_root.position = Vector3(side * 0.038, -0.008, -0.012)
-		thumb_root.rotation = Vector3(-0.18, side * 0.86, side * 0.22)
-		root.add_child(thumb_root)
-		var t0 := Node3D.new()
-		thumb_root.add_child(t0)
-		var t1 := Node3D.new()
-		t1.position = Vector3(0, 0, -0.034)
-		t0.add_child(t1)
-		var t2 := Node3D.new()
-		t2.position = Vector3(0, 0, -0.027)
-		t1.add_child(t2)
-		var tjoints := [t0, t1, t2]
-		var tlens := [0.034, 0.027, 0.022]
-		var trads := [0.0105, 0.0096, 0.0085]
-		for seg in 3:
-			var cap := CapsuleMesh.new()
-			cap.radius = trads[seg]
-			cap.height = tlens[seg] + trads[seg] * 1.55
-			cap.radial_segments = 8
-			cap.rings = 2
-			var mi := MeshInstance3D.new()
-			mi.mesh = cap
-			mi.material_override = rubber if seg == 2 else glove
-			mi.position = Vector3(0, 0, -tlens[seg] * 0.5)
-			mi.rotation.x = PI * 0.5
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			tjoints[seg].add_child(mi)
-		thumb_joints = tjoints
-
-		# wrist / gauntlet cuff is part of the arm rig so it follows the forearm
-
-	func _add_mesh(mesh: Mesh, mat: Material, pos: Vector3, scl: Vector3) -> MeshInstance3D:
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		mi.material_override = mat
-		mi.position = pos
-		mi.scale = scl
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(mi)
-		return mi
-
-	func set_pose(curls: Array, thumb_curls: Array, spread := 0.0) -> void:
-		for i in fingers.size():
-			var joints: Array = fingers[i]
-			var c: Array = curls[i] if i < curls.size() else curls[curls.size() - 1]
-			for s in 3:
-				var j: Node3D = joints[s]
-				j.rotation.x = -float(c[s])
-				if s == 0:
-					j.rotation.y = side * spread * (1.5 - float(i)) * 0.35
-				if s == 1:
-					j.rotation.z = 0.0
-		for s in 3:
-			var tj: Node3D = thumb_joints[s]
-			tj.rotation.x = -float(thumb_curls[s])
-		# subtle thumb opposition: pad turns slightly toward the palm
-		thumb_root.rotation.z = side * (0.22 + float(thumb_curls[2]) * 0.25)
+			var F: Array = curls[i] if i < curls.size() else curls[curls.size() - 1]
+			var fl: float = clampf(float(F[0]) + trig * 0.22, -0.45 if i == 0 else -0.15, 1.6)
+			var yaw: float = ((1.5 - float(i)) * spread - float(DIGIT_CONV[i]) * maxf(0.0, fl)) * -float(side)
+			var bones: Array = digit_bones[i]
+			skeleton.set_bone_pose_rotation(bones[0], Quaternion(Vector3(1, 0, 0), -fl) * Quaternion(Vector3(0, 1, 0), yaw))
+			var mid: float = clampf(float(F[1]) + trig * 0.42, 0.0, 1.92)
+			skeleton.set_bone_pose_rotation(bones[1], Quaternion(Vector3(1, 0, 0), -mid))
+			var tip: float = clampf(minf(float(F[2]) + trig * 0.18, float(F[1]) + 0.1), 0.0, 1.4)
+			skeleton.set_bone_pose_rotation(bones[2], Quaternion(Vector3(1, 0, 0), -tip))
+		var T: Array = [0.0, 0.0, 0.0, 0.0, 0.0]
+		for s in mini(thumb.size(), 5):
+			T[s] = float(thumb[s])
+		skeleton.set_bone_pose_rotation(thumb_meta, _thumb_q(T))
+		skeleton.set_bone_pose_rotation(thumb_prox, Quaternion(Vector3(1, 0, 0), -float(T[0]) - press * 0.3))
+		skeleton.set_bone_pose_rotation(thumb_dist, Quaternion(Vector3(1, 0, 0), -float(T[1]) - press * 0.45))
 
 
 var sway_root: Node3D
@@ -293,8 +257,6 @@ var _want_clip := "idle"
 var _speed := 0.0
 var _grounded := true
 var _glove_mat: StandardMaterial3D
-var _plate_mat: StandardMaterial3D
-var _rubber_mat: StandardMaterial3D
 var _sleeve_mat: StandardMaterial3D
 var _team_mat: StandardMaterial3D
 var _flash_scale := 1.0
@@ -306,10 +268,11 @@ var _scope_rect: ColorRect
 var _scope_mat: ShaderMaterial
 var _scope_strength := 0.0
 var _scope_kick := 0.0
-var _sleeve_mesh: ArrayMesh
-var _upper_mesh: ArrayMesh
-var _cuff_mesh: ArrayMesh
-var _cuff_band_mesh: ArrayMesh
+const ARM_LU := 0.34
+const ARM_LF := 0.33
+const ARM_REACH := 0.965
+const ARM_MINLEN := 0.235
+const WRIST_OFF := 0.056
 
 
 func setup() -> void:
@@ -326,20 +289,27 @@ func setup() -> void:
 	mount_root.name = "Mount"
 	ads_root.add_child(mount_root)
 
-	_glove_mat = _mat(Color("#20231e"), 0.95)
-	_plate_mat = _mat(Color("#30352b"), 0.88)
-	_rubber_mat = _mat(Color("#121412"), 0.82)
-	_sleeve_mat = _mat(Color("#3a4132"), 0.97)
+	# FP gear atlas: Assault poly camo on the sleeves, knit/synthetic tiles on
+	# gloves, cuffs and palms (Riposte MIT recipe, baked by gen_fp_gear_textures.py).
+	var gear_albedo: Texture2D = load("res://assets/textures/fp_gear_albedo.png")
+	var gear_normal: Texture2D = load("res://assets/textures/fp_gear_normal.png")
+	_glove_mat = _mat(Color("#33362d"), 0.88)
+	_glove_mat.albedo_texture = gear_albedo
+	_glove_mat.vertex_color_use_as_albedo = true
+	_glove_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_glove_mat.metallic_specular = 0.20
+	_glove_mat.normal_enabled = true
+	_glove_mat.normal_texture = gear_normal
+	_glove_mat.normal_scale = 0.38
+	_sleeve_mat = _mat(Color(0.80, 0.82, 0.72), 0.94)
+	_sleeve_mat.albedo_texture = gear_albedo
 	_sleeve_mat.vertex_color_use_as_albedo = true
-	_team_mat = _mat(WA.TEAM_COLORS.ALPHA.main, 0.90)
-	_glove_mat.metallic_specular = 0.18
-	_plate_mat.metallic_specular = 0.25
-	_rubber_mat.metallic_specular = 0.28
+	_sleeve_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_sleeve_mat.metallic_specular = 0.10
-	_sleeve_mesh = _build_sleeve_mesh("forearm")
-	_upper_mesh = _build_sleeve_mesh("upper")
-	_cuff_mesh = _build_sleeve_mesh("cuff")
-	_cuff_band_mesh = _build_sleeve_mesh("cuff_band")
+	_sleeve_mat.normal_enabled = true
+	_sleeve_mat.normal_texture = gear_normal
+	_sleeve_mat.normal_scale = 0.45
+	_team_mat = _mat(WA.TEAM_COLORS.ALPHA.main, 0.90)
 
 	for w in WA.WEAPONS:
 		_build_gun(w)
@@ -372,79 +342,25 @@ func _no_shadow(mi: MeshInstance3D) -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## Smooth tapered cloth sleeve tube along local -Z (0 = wrist, -1 = elbow).
-func _build_sleeve_mesh(kind: String) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var sides := 16
-	var zs: Array
-	var radii: Array
-	if kind == "forearm":
-		zs = [0.0, -0.06, -0.14, -0.24, -0.36, -0.48, -0.60, -0.72, -0.84, -0.94, -1.0]
-		radii = [0.0355, 0.0365, 0.0375, 0.0385, 0.0395, 0.0405, 0.042, 0.0435, 0.0455, 0.0475, 0.049]
-	elif kind == "upper":
-		zs = [0.0, -0.06, -0.14, -0.24, -0.36, -0.48, -0.60, -0.72, -0.84, -0.94, -1.0]
-		radii = [0.046, 0.047, 0.048, 0.049, 0.050, 0.051, 0.052, 0.0525, 0.053, 0.053, 0.053]
-	elif kind == "cuff":
-		zs = [0.052, 0.032, 0.010, -0.012, -0.036, -0.058, -0.078, -0.090]
-		radii = [0.0350, 0.0382, 0.0402, 0.0410, 0.0405, 0.0398, 0.0392, 0.0390]
-	else:
-		zs = [-0.046, -0.050, -0.060, -0.064]
-		radii = [0.0410, 0.0417, 0.0417, 0.0410]
-	var nrings := zs.size()
-	for i in nrings:
-		var z: float = zs[i]
-		var base_r: float = radii[i]
-		for j in range(sides + 1):
-			var a := TAU * float(j) / float(sides)
-			var wrinkle := 1.0 + 0.030 * sin(float(i) * 1.9 + a * 2.0) + 0.016 * sin(float(i) * 3.7 + a * 3.0)
-			if kind == "cuff_band" or kind == "cuff":
-				wrinkle = 1.0
-			var rr := base_r * wrinkle
-			var pos := Vector3(cos(a) * rr, sin(a) * rr, z)
-			var shade := 0.86 + 0.10 * sin(float(i) * 1.4 + a * 2.0) + 0.05 * sin(a * 5.0 + float(i))
-			st.set_normal(Vector3(cos(a), sin(a), 0.0))
-			st.set_color(Color(shade, shade, shade))
-			st.set_uv(Vector2(float(j) / float(sides) * 2.0, absf(z)))
-			st.add_vertex(pos)
-	for i in range(nrings - 1):
-		for j in sides:
-			var a := i * (sides + 1) + j
-			var b := (i + 1) * (sides + 1) + j
-			var c := i * (sides + 1) + j + 1
-			var d := (i + 1) * (sides + 1) + j + 1
-			st.add_index(a); st.add_index(b); st.add_index(c)
-			st.add_index(b); st.add_index(d); st.add_index(c)
-	var mesh := st.commit()
-	return mesh
-
-
-func _build_arm(mats: Dictionary) -> Dictionary:
-	var fore := MeshInstance3D.new()
-	fore.name = "Forearm"
-	fore.mesh = _sleeve_mesh
-	fore.material_override = _sleeve_mat
-	_no_shadow(fore)
-	sway_root.add_child(fore)
-	var upper := MeshInstance3D.new()
-	upper.name = "UpperArm"
-	upper.mesh = _upper_mesh
-	upper.material_override = _sleeve_mat
-	_no_shadow(upper)
-	sway_root.add_child(upper)
-	var cuff := MeshInstance3D.new()
-	cuff.name = "GloveCuff"
-	cuff.mesh = _cuff_mesh
-	cuff.material_override = _rubber_mat
-	_no_shadow(cuff)
-	sway_root.add_child(cuff)
-	var band := MeshInstance3D.new()
-	band.name = "TeamBand"
-	band.mesh = _cuff_band_mesh
-	band.material_override = _team_mat
-	_no_shadow(band)
-	sway_root.add_child(band)
-	return {"fore": fore, "upper": upper, "cuff": cuff, "band": band}
+## Skinned Riposte sleeve + glove cuff (5-bone chain, deformed in _update_arm).
+func _build_arm(side: int, mats: Dictionary) -> Dictionary:
+	var path := "res://assets/models/fp_arm_%s.glb" % ("l" if side > 0 else "r")
+	var root: Node3D = (load(path) as PackedScene).instantiate()
+	root.name = "Arm_L" if side > 0 else "Arm_R"
+	sway_root.add_child(root)
+	var skel := root.find_child("Skeleton3D", true, false) as Skeleton3D
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_inst: MeshInstance3D = mi
+		mesh_inst.material_override = mats.sleeve if mesh_inst.name == "SleeveMesh" else mats.glove
+		_no_shadow(mesh_inst)
+	var bone_names := ["Up", "Elbow", "Fore", "Twist", "Wrist", "Hand"]
+	var bones: Array = []
+	for bone_name in bone_names:
+		bones.append(skel.find_bone(bone_name))
+	return {
+		"root": root, "skel": skel, "bones": bones, "side": side,
+		"last_n": Vector3(-1, 0, 0),
+	}
 
 
 func _build_gun(w: Dictionary) -> void:
@@ -462,9 +378,7 @@ func _build_gun(w: Dictionary) -> void:
 		muzzles[w.id] = mz
 
 	var anchors: Dictionary = HAND_ANCHORS.get(w.id, HAND_ANCHORS["pistol"])
-	var mats := {
-		"glove": _glove_mat, "plate": _plate_mat, "rubber": _rubber_mat, "team": _team_mat,
-	}
+	var mats := {"glove": _glove_mat, "sleeve": _sleeve_mat}
 	# --- right hand (trigger hand) ---
 	var r_rig := HandRig.new(holder, -1, mats)
 	r_rig.root.name = "RightHand"
@@ -472,11 +386,9 @@ func _build_gun(w: Dictionary) -> void:
 	r_rig.root.basis = anchors.r_basis
 
 	# --- left hand (support hand, animated off-hand layer) ---
-	var l_pos: Vector3 = anchors.l_pos
-	var l_basis: Basis = anchors.l_basis
 	var left_support := Node3D.new()
 	left_support.name = "LeftSupport"
-	left_support.position = l_pos
+	left_support.position = anchors.l_pos
 	holder.add_child(left_support)
 	var left_hand := Node3D.new()
 	left_hand.name = "LeftHand"
@@ -484,40 +396,41 @@ func _build_gun(w: Dictionary) -> void:
 	var l_rig := HandRig.new(left_hand, 1, mats)
 	l_rig.root.name = "LeftHandRig"
 	l_rig.root.position = Vector3.ZERO
-	l_rig.root.basis = l_basis
+	l_rig.root.basis = anchors.l_basis
 
 	hand_rigs[w.id] = {"r": r_rig, "l": l_rig}
-	var arm_r := _build_arm(mats)
-	arm_r["shoulder"] = Vector3(0.24, -0.34, 0.07)
-	arm_r["pole"] = Vector3(0.75, -1.0, 0.15)
+	var arm_r := _build_arm(-1, mats)
+	arm_r["shoulder"] = Vector3(0.20, -0.24, 0.02)
+	arm_r["pole"] = Vector3(0.70, -0.85, 0.10)
 	arm_r["rig"] = r_rig
-	var arm_l := _build_arm(mats)
-	arm_l["shoulder"] = Vector3(-0.24, -0.34, 0.07)
-	arm_l["pole"] = Vector3(-0.75, -1.0, 0.15)
+	var arm_l := _build_arm(1, mats)
+	arm_l["shoulder"] = Vector3(-0.20, -0.24, 0.02)
+	arm_l["pole"] = Vector3(-0.60, -0.85, 0.12)
 	arm_l["rig"] = l_rig
 	arms[w.id] = {"r": arm_r, "l": arm_l}
 	_set_hand_base_pose(w.id)
 
 
 func _hand_curl_base(id: String, is_left: bool) -> Dictionary:
+	# Finger flexions and thumb chains come from Riposte's MIT hand poses (ptrig/psup/trigger/support).
 	if is_left:
 		if id == "pistol":
 			return {
-				"c": [[0.78, 0.98, 0.52], [0.82, 1.02, 0.56], [0.84, 1.02, 0.56], [0.86, 1.00, 0.54]],
-				"t": [0.34, 0.52, 0.42], "spread": 0.0,
+				"c": [[1.15, 1.25, 0.85], [1.25, 1.35, 0.90], [1.25, 1.35, 0.90], [1.25, 1.35, 0.90]],
+				"t": [0.45, 0.0, 0.2, 0.34, -1.5], "spread": 0.0,
 			}
 		return {
-			"c": [[0.96, 1.12, 0.62], [1.00, 1.18, 0.66], [1.02, 1.18, 0.66], [1.04, 1.16, 0.62]],
-			"t": [0.42, 0.62, 0.48], "spread": 0.0,
+			"c": [[0.85, 1.0, 0.7], [1.0, 1.15, 0.75], [1.0, 1.15, 0.75], [1.1, 1.2, 0.8]],
+			"t": [0.1, 0.1, 0.3, 0.9, 0.0], "spread": 0.0,
 		}
 	if id == "pistol":
 		return {
-			"c": [[0.72, 1.04, 0.44], [1.16, 1.38, 0.66], [1.20, 1.42, 0.68], [1.18, 1.38, 0.62]],
-			"t": [0.34, 0.56, 0.46], "spread": 0.0,
+			"c": [[0.30, 0.55, 0.30], [1.35, 1.55, 1.0], [1.35, 1.55, 1.0], [1.35, 1.55, 1.0]],
+			"t": [0.42, 0.63, 0.335, 1.04, -2.5], "spread": 0.0,
 		}
 	return {
-		"c": [[0.50, 0.84, 0.32], [1.14, 1.34, 0.66], [1.18, 1.38, 0.68], [1.16, 1.34, 0.62]],
-		"t": [0.36, 0.58, 0.46], "spread": 0.0,
+		"c": [[0.32, 0.50, 0.30], [1.3, 1.5, 0.95], [1.3, 1.5, 0.95], [1.3, 1.5, 0.95]],
+		"t": [0.28, 0.86, 1.4, 0.94, 2.05], "spread": 0.0,
 	}
 
 
@@ -616,14 +529,8 @@ func set_weapon(id: String, animate := true) -> void:
 	for k in arms:
 		var pair: Dictionary = arms[k]
 		var on: bool = k == weapon
-		pair["r"]["fore"].visible = on
-		pair["r"]["upper"].visible = on
-		pair["r"]["cuff"].visible = on
-		pair["r"]["band"].visible = on
-		pair["l"]["fore"].visible = on
-		pair["l"]["upper"].visible = on
-		pair["l"]["cuff"].visible = on
-		pair["l"]["band"].visible = on
+		pair["r"]["root"].visible = on
+		pair["l"]["root"].visible = on
 	ads_target = false
 	ads_weight = 0.0
 	ads_root.position = Vector3.ZERO
@@ -754,14 +661,12 @@ func _animate_hands(delta: float, aw: float) -> void:
 	var rc: Array = []
 	for i in 4:
 		var src: Array = rb.c[i]
-		var add_pulse := 0.0
-		if i == 0:
-			add_pulse = _trigger_pulse * 0.24
-		rc.append([float(src[0]) + add_pulse + breathe * 0.5, float(src[1]) + add_pulse * 0.8 + breathe * 0.4, float(src[2]) + add_pulse * 0.5 + breathe * 0.3])
+		rc.append([float(src[0]) + breathe * 0.5, float(src[1]) + breathe * 0.4, float(src[2]) + breathe * 0.3])
 	var rt: Array = []
-	for s in 3:
-		rt.append(float(rb.t[s]) + _trigger_pulse * 0.06 + breathe * 0.3)
-	r_rig.set_pose(rc, rt, rb.spread)
+	var rbt: Array = rb.t
+	for s in 5:
+		rt.append(float(rbt[s]) + (breathe * 0.25 if s < 2 else 0.0))
+	r_rig.set_pose(rc, rt, rb.spread, 0.0, _trigger_pulse)
 
 	# left hand: opens to reach magazines on reloads, relaxes during draw
 	var open_k := 0.0
@@ -782,8 +687,9 @@ func _animate_hands(delta: float, aw: float) -> void:
 		var ls: Array = lb.c[i]
 		lc.append([float(ls[0]) * relax, float(ls[1]) * relax, float(ls[2]) * relax])
 	var lt: Array = []
-	for s in 3:
-		lt.append(float(lb.t[s]) * (1.0 - 0.45 * open_k) + breathe * 0.3)
+	var lbt: Array = lb.t
+	for s in 5:
+		lt.append(float(lbt[s]) * (1.0 - 0.45 * open_k) + (breathe * 0.25 if s < 2 else 0.0))
 	l_rig.set_pose(lc, lt, lb.spread + open_k * 0.6)
 
 
@@ -792,14 +698,8 @@ func _update_arms(id: String) -> void:
 	if pair.is_empty():
 		return
 	var show: bool = ads_root.visible
-	pair["r"]["fore"].visible = show
-	pair["r"]["upper"].visible = show
-	pair["r"]["cuff"].visible = show
-	pair["r"]["band"].visible = show
-	pair["l"]["fore"].visible = show
-	pair["l"]["upper"].visible = show
-	pair["l"]["cuff"].visible = show
-	pair["l"]["band"].visible = show
+	pair["r"]["root"].visible = show
+	pair["l"]["root"].visible = show
 	if not show:
 		return
 	var aw := ads_eased()
@@ -809,71 +709,82 @@ func _update_arms(id: String) -> void:
 
 
 func _update_arm(arm: Dictionary, shoulder_shift: Vector3) -> void:
-	var fore: MeshInstance3D = arm["fore"]
-	var upper: MeshInstance3D = arm["upper"]
-	var cuff: MeshInstance3D = arm["cuff"]
-	var band: MeshInstance3D = arm["band"]
 	var rig: HandRig = arm["rig"]
-	var wrist_world: Vector3 = rig.root.global_transform * Vector3(0.0, 0.004, 0.052)
-	var wrist: Vector3 = sway_root.to_local(wrist_world)
-	var S: Vector3 = (arm["shoulder"] as Vector3) + shoulder_shift
-	var pole: Vector3 = arm["pole"]
-	var d := wrist - S
+	var local_xf: Transform3D = sway_root.global_transform.affine_inverse() * rig.root.global_transform
+	var H: Vector3 = local_xf.origin
+	var Qh: Quaternion = local_xf.basis.orthonormalized().get_rotation_quaternion()
+	# Wrist joint sits 5.6 cm behind the palm origin along the hand's +Z axis.
+	var W: Vector3 = H + Qh * Vector3(0.0, 0.0, WRIST_OFF)
+	var S0: Vector3 = (arm["shoulder"] as Vector3) + shoulder_shift
+	var pole: Vector3 = S0 + (arm["pole"] as Vector3)
+	var side: int = int(arm["side"])
+	var d := W - S0
 	var dist := d.length()
-	if dist < 0.02:
+	if dist < 0.001:
 		return
 	var dir := d / dist
-	var l1 := 0.33
-	var l2 := 0.32
-	var total := l1 + l2
-	if dist > total * 0.995:
-		# first-person arms stretch slightly when the hand reaches far forward
-		var k := (dist * 1.01) / total
-		l1 *= k
-		l2 *= k
-		total = l1 + l2
-	dist = clampf(dist, 0.05, total - 0.002)
-	var a := (l1 * l1 - l2 * l2 + dist * dist) / (2.0 * dist)
-	var h := sqrt(maxf(l1 * l1 - a * a, 0.0001))
-	var perp := pole - dir * pole.dot(dir)
-	if perp.length_squared() < 1e-5:
-		perp = Vector3.RIGHT
-	perp = perp.normalized()
-	var E := S + dir * a + perp * h
-	_place_sleeve(fore, wrist, E, (E - wrist).length())
-	_place_sleeve(upper, E, S, (S - E).length())
-	_orient_fixed(cuff, wrist, E)
-	_orient_fixed(band, wrist, E)
+	# Riposte elbowAt: scapula slides forward/back to keep the arm within its anatomical reach.
+	var oS := S0
+	var max_len := (ARM_LU + ARM_LF) * ARM_REACH
+	if dist > max_len:
+		oS += dir * (dist - max_len)
+		dist = max_len
+	elif dist < ARM_MINLEN:
+		oS += dir * (dist - ARM_MINLEN)
+		dist = ARM_MINLEN
+	var cos_a := clampf((ARM_LU * ARM_LU + dist * dist - ARM_LF * ARM_LF) / (2.0 * ARM_LU * dist), -1.0, 1.0)
+	var sin_a := sqrt(maxf(1.0 - cos_a * cos_a, 0.0))
+	var p := pole - oS
+	p -= dir * p.dot(dir)
+	if p.length_squared() < 1e-8:
+		p = Vector3(0.0, -1.0, 0.0) - dir * dir.dot(Vector3(0.0, -1.0, 0.0))
+	p = p.normalized()
+	var E := oS + dir * (ARM_LU * cos_a) + p * (ARM_LU * sin_a)
 
+	# Riposte armFrames: upper arm / elbow helper / forearm / forearm twist / wrist follow the limb,
+	# with the elbow-helper and twist bones smoothly blending the two adjacent orientations.
+	var du := (E - oS).normalized()
+	var df := (W - E).normalized()
+	var n := du.cross(df)
+	var last_n: Vector3 = arm["last_n"]
+	if n.length_squared() < 1e-6:
+		n = last_n
+	else:
+		n = n.normalized()
+	if n.dot(last_n) < -0.2:
+		n = n.lerp(last_n, 0.5).normalized()
+	arm["last_n"] = n
+	var y := -n * float(side)
+	var z := -du
+	var x := y.cross(z)
+	var q_up := Basis(x, y, z).get_rotation_quaternion()
+	z = -df
+	x = y.cross(z)
+	var q_fo := Basis(x, y, z).get_rotation_quaternion()
+	var q_el := q_up.slerp(q_fo, 0.5)
+	var yw := Qh * Vector3(0.0, 1.0, 0.0)
+	yw -= z * yw.dot(z)
+	if yw.length_squared() < 1e-6:
+		yw = q_fo * Vector3(0.0, 1.0, 0.0)
+	yw = yw.normalized()
+	x = yw.cross(z)
+	var q_wr := Basis(x, yw, z).get_rotation_quaternion()
+	var q_tw := q_fo.slerp(q_wr, 0.5)
 
-func _orient_fixed(node: MeshInstance3D, from: Vector3, to: Vector3) -> void:
-	var dir := to - from
-	if dir.length_squared() < 1e-8:
-		return
-	dir = dir.normalized()
-	var z := -dir
-	var x := Vector3.RIGHT - z * z.x
-	if x.length_squared() < 0.01:
-		x = Vector3.UP.cross(z)
-	x = x.normalized()
-	var y := z.cross(x).normalized()
-	node.transform = Transform3D(Basis(x, y, z), from)
-
-
-func _place_sleeve(node: MeshInstance3D, from: Vector3, to: Vector3, length: float) -> void:
-	var dir := to - from
-	if length < 0.005:
-		node.visible = false
-		return
-	dir /= length
-	var z := -dir
-	var x := Vector3.RIGHT - z * z.x
-	if x.length_squared() < 0.01:
-		x = Vector3.UP.cross(z)
-	x = x.normalized()
-	var y := z.cross(x).normalized()
-	var b := Basis(x, y, z) * Basis.from_scale(Vector3(1.0, 1.0, length))
-	node.transform = Transform3D(b, from)
+	var skel: Skeleton3D = arm["skel"]
+	var bones: Array = arm["bones"]
+	skel.set_bone_pose_position(bones[0], oS)
+	skel.set_bone_pose_rotation(bones[0], q_up)
+	skel.set_bone_pose_position(bones[1], E)
+	skel.set_bone_pose_rotation(bones[1], q_el)
+	skel.set_bone_pose_position(bones[2], E)
+	skel.set_bone_pose_rotation(bones[2], q_fo)
+	skel.set_bone_pose_position(bones[3], (E + W) * 0.5)
+	skel.set_bone_pose_rotation(bones[3], q_tw)
+	skel.set_bone_pose_position(bones[4], W)
+	skel.set_bone_pose_rotation(bones[4], q_wr)
+	skel.set_bone_pose_position(bones[5], H)
+	skel.set_bone_pose_rotation(bones[5], Qh)
 
 
 func update(delta: float, speed: float, grounded: bool) -> void:
