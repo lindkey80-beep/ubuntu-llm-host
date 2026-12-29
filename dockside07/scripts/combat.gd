@@ -1,0 +1,324 @@
+extends Node3D
+## Weapons (pistol / AK-47 / AWM sniper), animated bot opponent, health and score.
+
+const WA = preload("res://scripts/weapon_assets.gd")
+const CharacterModel = preload("res://scripts/character_model.gd")
+const ViewModel = preload("res://scripts/viewmodel.gd")
+
+var main: Node
+var bot: CharacterBody3D
+var bot_model: Node3D
+var bot_flash: Node3D
+var viewmodel: Node3D
+var weapon := 0  # 0 pistol, 1 AK-47, 2 AWM sniper
+var scoped := false
+var base_fov := 80.0
+var zooms := [64.0, 52.0, 18.0]
+var ammo: Array[int] = [12, 30, 5]
+var reserve: Array[int] = [60, 90, 25]
+var hp := 100
+var bot_hp := 100
+var score := [0, 0]
+var level := 1  # 0 easy, 1 normal, 2 hard
+var trigger := false
+var hit_t := 0.0
+var _cool := 0.0
+var _reload := 0.0
+var _draw := 0.0
+var _bot_cool := 0.0
+var _bot_flash_t := 0.0
+var _bot_dead_t := 0.0
+var _seen := 0.0
+var _trail: Array[Vector3] = []
+var _trail_t := 0.0
+var _strafe := 1.0
+var _strafe_t := 0.0
+var _prev_fire := false
+var _recoil_shake := 0.0
+
+
+func setup(m: Node) -> void:
+	main = m
+	# --- first-person viewmodel on the camera ---
+	viewmodel = ViewModel.new()
+	viewmodel.name = "ViewModel"
+	main.cam.add_child(viewmodel)
+	viewmodel.setup()
+	viewmodel.set_team(main.team)
+	# --- animated bot ---
+	bot = CharacterBody3D.new()
+	bot.name = "Bot"
+	add_child(bot)
+	var col := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.38
+	cap.height = 1.8
+	col.shape = cap
+	bot.add_child(col)
+	bot_model = CharacterModel.new()
+	bot_model.name = "Model"
+	bot_model.position = Vector3(0.0, -0.9, 0.0)
+	bot_model.rotation.y = PI
+	bot.add_child(bot_model)
+	bot_model.setup("bot", "BRAVO")
+	bot_model.attach_weapon("ak47")
+	var mz: Node3D = bot_model.muzzle_node()
+	if mz:
+		bot_flash = _make_flash(1.0)
+		bot_flash.visible = false
+		mz.add_child(bot_flash)
+	reset()
+
+
+func _mat(c: Color, unshaded: bool) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	if unshaded:
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return m
+
+
+func _make_flash(scale_f: float) -> Node3D:
+	var root := Node3D.new()
+	var pm := QuadMesh.new()
+	pm.size = Vector2(0.22, 0.22) * scale_f
+	var m := _mat(Color("#ffd060"), true)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	pm.material = m
+	for i in 2:
+		var q := MeshInstance3D.new()
+		q.mesh = pm
+		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		q.rotation.z = PI * 0.25
+		if i == 1:
+			q.rotation.y = PI * 0.5
+		root.add_child(q)
+	return root
+
+
+func reset() -> void:
+	hp = 100
+	bot_hp = 100
+	weapon = 0
+	scoped = false
+	ammo = [12, 30, 5]
+	reserve = [60, 90, 25]
+	_reload = 0.0
+	_draw = 0.0
+	_cool = 0.0
+	_bot_dead_t = 0.0
+	_seen = 0.0
+	_prev_fire = false
+	_trail.clear()
+	if viewmodel:
+		viewmodel.set_weapon("pistol", false)
+	if main.player_model:
+		main.player_model.attach_weapon("pistol")
+	_respawn_bot()
+
+
+func _respawn_bot() -> void:
+	bot_hp = 100
+	bot.visible = true
+	bot.position = main.SPAWN_BRAVO if main.team == "ALPHA" else main.SPAWN_ALPHA
+	bot.velocity = Vector3.ZERO
+	var bot_team := "BRAVO" if main.team == "ALPHA" else "ALPHA"
+	bot_model.set_team(bot_team)
+	bot_model.revive()
+
+
+func _w() -> Dictionary:
+	return WA.def_index(weapon)
+
+
+func weapon_name() -> String:
+	return _w().name
+
+
+func weapon_id() -> String:
+	return _w().id
+
+
+func reload() -> void:
+	if _draw > 0.0 or _reload > 0.0:
+		return
+	if ammo[weapon] < int(_w().mag) and reserve[weapon] > 0:
+		_reload = float(_w().reload)
+		scoped = false
+		viewmodel.play_reload()
+
+
+func select_weapon(index: int) -> void:
+	index = wrapi(index, 0, WA.WEAPONS.size())
+	if index == weapon and _draw <= 0.0 and _reload <= 0.0:
+		return
+	weapon = index
+	scoped = false
+	_reload = 0.0
+	_draw = 0.30
+	viewmodel.set_weapon(_w().id)
+	if main.player_model:
+		main.player_model.attach_weapon(_w().id)
+
+
+func swap() -> void:
+	select_weapon((weapon + 1) % WA.WEAPONS.size())
+
+
+func add_look(amount: Vector2) -> void:
+	if viewmodel:
+		viewmodel.add_look(amount)
+
+
+func on_player_team_changed() -> void:
+	if viewmodel:
+		viewmodel.set_team(main.team)
+	if bot_model:
+		bot_model.set_team("BRAVO" if main.team == "ALPHA" else "ALPHA")
+
+
+func _ray(from: Vector3, to: Vector3, skip: CollisionObject3D) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(from, to)
+	q.exclude = [skip.get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(q)
+
+
+func _sees(from: Vector3, to: Vector3) -> bool:
+	var h := _ray(from, to, bot)
+	return h.is_empty() or h.collider == main.player
+
+
+func _process(delta: float) -> void:
+	if viewmodel:
+		viewmodel.visible = main.mode == "fp"
+		if viewmodel.visible:
+			var pv: Vector3 = main.player.velocity
+			viewmodel.update(delta, Vector2(pv.x, pv.z).length(), main.player.is_on_floor())
+
+
+func _physics_process(delta: float) -> void:
+	if main.mode != "fp":
+		scoped = false
+	viewmodel.ads_target = scoped and _reload <= 0.0 and _draw <= 0.0
+	var zoom: float = zooms[clampi(weapon, 0, zooms.size() - 1)]
+	main.cam.fov = lerpf(main.cam.fov, zoom if scoped else base_fov, minf(delta * 14.0, 1.0))
+	if bot_flash:
+		bot_flash.visible = _bot_flash_t > 0.0 and _bot_dead_t <= 0.0
+	if not main._is_captured() or main.menu.is_open() or main.hud.editing or main.mode == "free":
+		return
+	_cool -= delta
+	_bot_cool -= delta
+	_bot_flash_t -= delta
+	hit_t -= delta
+	_draw = maxf(_draw - delta, 0.0)
+	if _bot_dead_t > 0.0:
+		_bot_dead_t -= delta
+		if _bot_dead_t <= 0.0:
+			_respawn_bot()
+	if _reload > 0.0:
+		_reload -= delta
+		if _reload <= 0.0:
+			var need: int = int(_w().mag) - ammo[weapon]
+			var take: int = mini(need, reserve[weapon])
+			ammo[weapon] += take
+			reserve[weapon] -= take
+	# --- firing ---
+	var firing: bool = trigger or (not main.touch_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+	var pressed: bool = firing and not _prev_fire
+	_prev_fire = firing
+	var can_fire: bool = _cool <= 0.0 and _reload <= 0.0 and _draw <= 0.0
+	if can_fire and ((_w().auto and firing) or (not _w().auto and pressed)):
+		_shoot()
+	# --- bot ---
+	if _bot_dead_t <= 0.0:
+		_update_bot(delta)
+
+
+func _update_bot(delta: float) -> void:
+	var player: CharacterBody3D = main.player
+	_trail_t -= delta
+	if _trail_t <= 0.0:
+		_trail_t = 0.4
+		_trail.append(player.position)
+		if _trail.size() > 60:
+			_trail.pop_front()
+	var eye := bot.position + Vector3(0, 0.6, 0)
+	var sees := _sees(eye, player.position + Vector3(0, 0.3, 0))
+	var goal := player.position
+	if not sees:
+		for i in range(_trail.size() - 1, -1, -1):
+			if _sees(eye, _trail[i]):
+				goal = _trail[i]
+				break
+	var to := goal - bot.position
+	to.y = 0.0
+	if to.length() > 0.1:
+		bot.rotation.y = lerp_angle(bot.rotation.y, atan2(-to.x, -to.z), delta * 8.0)
+	_strafe_t -= delta
+	if _strafe_t <= 0.0 or bot.is_on_wall():
+		_strafe_t = randf_range(0.6, 1.6)
+		_strafe = -_strafe
+	var dir := to.normalized()
+	var side := dir.cross(Vector3.UP) * _strafe
+	if sees:
+		dir = side + dir * (1.0 if to.length() > 12.0 else (-0.7 if to.length() < 5.0 else 0.0))
+	elif bot.is_on_wall():
+		dir += side * 1.5
+	var speed: float = [2.8, 3.8, 4.8][level]
+	var v := dir.normalized() * speed
+	bot.velocity.x = v.x
+	bot.velocity.z = v.z
+	if bot.is_on_floor():
+		bot.velocity.y = 6.0 if (bot.is_on_wall() and not sees) else 0.0
+	else:
+		bot.velocity.y -= main.GRAVITY * delta
+	bot.move_and_slide()
+	var bot_speed := Vector2(bot.velocity.x, bot.velocity.z).length()
+	bot_model.update_locomotion(bot_speed, bot.is_on_floor(), bot.velocity.y)
+	if bot.position.y < -6.0:
+		_respawn_bot()
+
+	# reaction delay, then imperfect aim
+	_seen = _seen + delta if sees else 0.0
+	if _seen > [0.9, 0.55, 0.3][level] and _bot_cool <= 0.0:
+		_bot_cool = [0.7, 0.5, 0.32][level]
+		_bot_flash_t = 0.06
+		if bot_flash:
+			bot_flash.rotation.z = randf() * TAU
+		var chance: float = [0.25, 0.4, 0.6][level] * clampf(14.0 / maxf(to.length(), 1.0), 0.35, 1.0)
+		if randf() < chance:
+			hp -= 9
+			if hp <= 0:
+				hp = 0
+				score[1] += 1
+				main._respawn(main.team)
+				reset()
+
+
+func _shoot() -> void:
+	if ammo[weapon] <= 0:
+		reload()
+		return
+	var w := _w()
+	ammo[weapon] -= 1
+	_cool = float(w.interval)
+	viewmodel.play_fire()
+	viewmodel.kick(float(w.kick))
+	viewmodel.trigger_flash()
+	main.add_recoil(float(w.cam_kick), randf_range(-0.35, 0.35) * float(w.cam_kick))
+	var from: Vector3 = main.cam.global_position
+	var aim: Vector3 = -main.cam.global_transform.basis.z
+	var h := _ray(from, from + aim * 90.0, main.player)
+	if not h.is_empty() and h.collider == bot:
+		hit_t = 0.15
+		var head: bool = h.position.y > bot.position.y + 0.30
+		bot_hp -= int(w.head) if head else int(w.damage)
+		if bot_hp <= 0:
+			bot_hp = 0
+			score[0] += 1
+			bot_model.play_death()
+			_bot_dead_t = 1.1
+			viewmodel.ads_target = false
+			scoped = false

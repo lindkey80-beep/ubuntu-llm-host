@@ -1,0 +1,14 @@
+# Godot 4+ imported cache and editor state
+.godot/
+*.translation
+
+# Python helper caches
+__pycache__/
+*.pyc
+
+# OS / editor noise
+.DS_Store
+*.tmp
+
+# Local share archive
+DOCKSIDE07.zip

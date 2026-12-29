@@ -1,0 +1,16 @@
+name: Debug Ubuntu
+
+on:
+  workflow_dispatch:
+
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start SSH session
+        uses: owenthereal/action-upterm@v1
+        with:
+          limit-access-to-users: lindkey80-beep

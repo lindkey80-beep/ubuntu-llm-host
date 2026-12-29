@@ -1,0 +1,12 @@
+Ultimate Guns Pack — Quaternius (https://quaternius.com)
+License: CC0 1.0 Universal (Public Domain Dedication)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Weapon models included in this folder (renamed from the Original pack):
+- usp_pistol.glb  -> pistol.glb
+- ak47_rifle.glb  -> ak47.glb
+- awm_sniper.glb  -> sniper.glb
+
+Obtained from the CC0 models directory of https://github.com/OStarsO/ursina-shooter
+(the rest of that repository is not used and is under a different licence).
+No attribution is required; credit is given voluntarily.

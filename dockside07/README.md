@@ -1,0 +1,166 @@
+# DOCKSIDE // 07 — 1v1 Duel Arena (Godot 4.8)
+
+A compact, original 1v1 shooter arena built for weak hardware: bright coastal-industrial CQB, orange vs teal team identity, three lanes, two overlooks, a jump-friendly container route and a central "07" pylon acting as a landmark. Players and the enemy bot are animated low-poly operators (idle / walk / run / jump / fall / death) and fight with animated first-person weapons: a pistol, an AK-47 and an AWM sniper rifle.
+
+![Deploy overlay](docs/screenshots/00_deploy_overlay.webp)
+![South spawn, first person](docs/screenshots/01_spawn_alpha_fp.webp)
+![Overview from the south](docs/screenshots/04_overview_south.webp)
+
+## Run it
+
+1. Open the folder in **Godot 4.8** (GL Compatibility renderer, 1280×720).
+2. Press **F5** (main scene: `scenes/main.tscn`).
+
+Or from a terminal:
+
+```bash
+godot --path . --rendering-driver opengl3
+```
+
+Click the window to capture the mouse. Press **Esc** to release it.
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| Mouse | Look |
+| `W` `A` `S` `D` | Move |
+| `Shift` | Sprint (7.7 m/s vs 5.6 m/s) |
+| `Space` | Jump (≈1.25 m feet height) / rise in free-cam |
+| Left mouse | Fire (semi-auto pistol/sniper, full-auto AK-47) |
+| Right mouse | Aim down sights / toggle sniper scope |
+| `1` `2` `3` / `Q` / wheel | Select pistol / AK-47 / AWM sniper / cycle weapons |
+| `G` | Reload current weapon |
+| `V` | Toggle first-person ↔ third-person operator view |
+| `Tab` | Detach / return free-fly inspection camera |
+| `R` | Respawn at current spawn |
+| `T` | Swap side (Alpha south / Bravo north) |
+| `H` or `F1` | Hide / show HUD |
+| In free-cam | `Space` up, `Ctrl`/`C` down, `Shift` boost |
+
+The HUD is custom-drawn in a single `Control` (`scripts/hud.gd`, zero child nodes): team/objective plaque, compass, perf badge (FPS, draw calls, primitives), weapon/ammo/score panel, key-hint strip, reticle and live operator telemetry (position, speed, grounded state). The sniper's right-click scope uses a circular mask and a zoomed FOV.
+
+### Weapons
+
+| Slot | Weapon | Magazine / reserve | Fire | Notes |
+| --- | --- | --- | --- | --- |
+| 1 | Pistol | 12 / 60 | Semi, 0.19 s | Fast draw, tight hip fire |
+| 2 | AK-47 | 30 / 90 | Auto, 0.105 s | Strong recoil climb, 52° ADS zoom |
+| 3 | AWM sniper | 5 / 25 | Bolt-action, 1.15 s | 70 body / 150 head damage, 18° scope |
+
+Each weapon has baked keyframed `.tres` animations (`idle`, `walk`, `sprint`, `fire`, `reload`, `draw`) from `tools/build_viewmodel_anims.gd`, played on a layered viewmodel rig (mouse sway, ADS blend, spring recoil, muzzle flash, blocky animated arms). The enemy bot uses the animated robot model with a team-tinted palette and an IK-driven AK-47 carry pose.
+
+## Mobile / touch controls
+
+The project auto-detects phones and tablets (Android, iOS, mobile browsers, or any touchscreen as soon as the first touch arrives) and replaces the mouse + keyboard rig with an on-screen twin-thumb layout:
+
+- **Move** — virtual joystick on the lower left; touch anywhere in the left zone and drag (analog speed, relative to where your thumb landed).
+- **Look** — drag anywhere on the right side of the screen; sensitivity is tuned for thumbs (`TOUCH_LOOK_SENS` in `scripts/main.gd`).
+- **JUMP** — hold to hop; holding while running climbs the crate → container route automatically.
+- **SPRINT** — tap to toggle sprint on/off (button lights up amber when active).
+- **VIEW** — switch between first-person and the third-person capsule view (or leave free-cam).
+- **RESET** — respawn at your current spawn.
+
+Keyboard and mouse keep working alongside touch, so the same build can be tested on a laptop. The project is locked to sensor landscape (`display/window/handheld/orientation=4`), uses `canvas_items` stretch with `expand` so the HUD and touch zones adapt to any phone aspect ratio, and draw positions are hit-tested in logical HUD space on touch events.
+
+![Mobile controls](docs/screenshots/11_mobile_controls.webp)
+
+## The map
+
+Playable area: **28 m × 36 m** (`x ∈ [-14, 14]`, `z ∈ [-18, 18]`), perimeter walls 6.6 m tall.
+
+- **Spawning:** Alpha at `(0, 14.5)` facing north, Bravo at `(0, -14.5)` facing south. South half is orange, north half is teal; every piece of geometry, cover and prop is duplicated under a 180° rotation `(x, z) → (-x, -z)`, so both sides are pixel-identical in layout and cover.
+- **Spawn gates:** 1.27 m hazard-coloured barriers at `z = ±11.4` with a 3.8 m central gap.
+- **Centre deck & pylon:** 8.4 m × 8.4 m raised metal deck (1.0 m) with two stairs, three low cover blocks with orange/teal caps and a 6 m navy pylon carrying the 07 / duel-sector sign stack and a slowly rotating rooftop beacon. The pylon blocks the straight spawn-to-spawn sightline.
+- **Shipping containers (2.5 m):** teal container on the northwest (Alpha's left, Bravo's right), orange container on the southeast — both jumpable via a 0.65 m crate → 1.5 m crate → 2.5 m roof staircase.
+- **Overlooks (2.6 m):** steel platforms on the west/south side (Alpha's left flank) and the rotated east/north side, reached by 13-riser stairs. Each has a 0.9 m jump gap onto its team-coloured container roof so players can contest the high ground.
+- **Bodega kiosks:** striped-awning corner kiosks in the southeast and northwest corners, with serving hatch, 24h sign, counter and roof clutter. A stacked crate sits beside each.
+- **Cover & props:** three paired low concrete barriers per side, barrel clusters (solid cylinder colliders), crate stacks and planter boxes.
+- **Skyline:** 13 low-poly pastel apartment blocks and palms outside the walls for depth; no gameplay collision and no extra draw calls of note (merged into the same mesh).
+
+### Routes
+
+- **Mid:** spawn → gate → deck stairs → pylon cover → deck edge. Fastest route, fully covered by the pylon and deck blocks.
+- **Container flank:** spawn → crate/barrel pocket → 0.65 → 1.5 → 2.5 m crate climb → container roof, overlooking the deck and enemy lane.
+- **Overlook flank:** spawn → outer stairs → 2.6 m platform → parapet covering the container and side lane; a running jump across the gap lands on the container roof.
+
+## Performance
+
+Built for integrated GPUs and low-end laptops:
+
+| Metric | Value |
+| --- | --- |
+| Unique triangles | **9,842** |
+| Draw surfaces (mesh materials) | **32** (+ 11 small unmerged parts on the animated beacon / HUD) |
+| Rendered primitives per frame | ≈ 30–33 k (includes shadow pass; measured in software rendering) |
+| Draw calls per frame | ≈ 200–217 at 1280×720 with HUD (software llvmpipe) |
+| Colliders | 87 box + 12 cylinder |
+| Texture memory | 14 textures, **845 KB** total on disk; 512² tiling maps, 1024² sign atlas, 512² decal atlas, 1024×512 sky |
+| Renderer | `gl_compatibility`, MSAA off, screen-space AA off, 2048 px 2-split PSSM sun shadow |
+| Expensive effects | SSR, SSAO, SSIL, SDFGI, glow: **all off**. No normal maps, no reflection probes, no realtime GI |
+
+How it stays cheap:
+
+- **Everything static is merged** into one `ArrayMesh` (`assets/meshes/arena_mesh.res`) with one surface per material (32 surfaces), with world-space triplanar-free UVs so textures tile without extra vertex data.
+- **Small texture footprint**: all maps derive from 512 px CC0 sources, re-tinted and packed; signs and floor decals share two atlases.
+- **Unshaded signs/decals**: signage is cut out of an atlas with alpha scissor, decals use alpha blend with depth-write disabled, so no extra lights or materials are created for dressing.
+- **Cheap lighting recipe**: one 2-split shadowed sun, one shadowless sky fill directional light, flat colour ambient, a low-res panorama sky (64 px radiance), filmic tonemap and a very light exponential fog.
+- **No scripted per-frame work** besides reading input on the single player body, one HUD `_draw()` and a 1-line beacon rotation.
+- **HUD draws in one canvas item**: flat polygons, lines and 4 preloaded fonts.
+
+Screenshot FPS readings (4–10) come from Mesa `llvmpipe` software rasterization in the CI environment — not representative of a real GPU.
+
+## Verified behaviour
+
+The capsule (`CharacterBody3D`, radius 0.38 m, height 1.80 m, `floor_max_angle` 46°, gravity 18 m/s², jump impulse 6.5 m/s) was exercised headlessly:
+
+- straight run from Alpha spawn across the gate, up the deck stairs and into the pylon (stops at the collider);
+- mirrored run from Bravo spawn (identical height profile);
+- crate-to-container climb by holding forward + jump;
+- walk up the overlook stairs to the 2.6 m platform;
+- standing jump peak = **1.25 m** above the floor;
+- running jump from the overlook parapet lands on the container roof.
+
+## Project layout
+
+```
+project.godot               Godot 4.8 config (GL Compatibility, 1280×720)
+scenes/main.tscn            Playable entry scene (arena + operator rig + HUD)
+scenes/arena.tscn           Generated arena scene (mesh, colliders, lights, sky)
+scripts/main.gd             Character controller, FP/TP/free-cam, input
+scripts/combat.gd           3-weapon combat, bot AI, health / score
+scripts/character_model.gd  Animated operator/bot model, team palette, hand IK
+scripts/weapon_assets.gd    Weapon stats table + GLB normaliser
+scripts/viewmodel.gd        First-person rig, arms, sway/ADS/recoil, muzzle flash
+scripts/hud.gd              Single-Control custom-drawn HUD
+scripts/beacon.gd           Rotating rooftop beacon
+tools/build_arena.gd        Procedural arena generator → arena_mesh.res + arena.tscn
+tools/build_viewmodel_anims.gd  Bakes assets/animations/*_anims.tres
+tools/gen_assets.py         Procedural texture / sign / decal generator
+assets/models/              CC0 character + weapon GLBs and licences
+assets/animations/          Baked viewmodel AnimationLibraries (.tres)
+assets/textures/characters/ Team-tinted 256×256 palette PNGs
+docs/screenshots/           Captured from the running project
+docs/build_stats.json       Surface / triangle / collider counts from the last bake
+```
+
+### Rebuilding
+
+```bash
+# 1. re-import assets (only needed after changing textures/fonts)
+godot --headless --path . --import
+
+# 2. regenerate assets/meshes/arena_mesh.res, scenes/arena.tscn and docs/build_stats.json
+godot --headless --path . --script res://tools/build_arena.gd
+```
+
+`tools/gen_assets.py` (Python 3 + Pillow + NumPy) regenerates all textures, atlases and manifests. It reads CC0 source materials from an ambientCG cache (`$ASSET_CACHE_TEX`), a Poly Haven HDR sky (`$ASSET_CACHE_SKY`) and OFL fonts (`$ASSET_CACHE_FONTS`); the processed outputs are already committed, so running it is optional.
+
+## Asset credits
+
+- **Textures & signage**: generated for this project by `tools/gen_assets.py` from CC0 ambientCG materials (Concrete042A, Concrete034, CorrugatedSteel009, MetalPlates006, Planks037A, etc.) and a CC0 Poly Haven sky, plus fully original drawn signs, decals and lettering. All sources are CC0; no attribution is required.
+- **Characters**: *8 Free Blocky Characters* by Vuena, CC0 1.0 (https://github.com/Vuena/free-low-poly-characters-cc0). GLBs plus licence files live in `assets/models/`; team palettes are recoloured copies of the 256×256 palette textures in `assets/textures/characters/`.
+- **Weapons**: *Ultimate Guns Pack* by Quaternius, CC0 1.0; pistol / AK-47 / AWM GLBs live in `assets/models/` with `LICENSE-QUATERNIUS-CC0.txt`.
+- **Fonts**: *Barlow Condensed* and *Rajdhani*, SIL Open Font License 1.1 (licences in `assets/fonts/`).
+- **Engine**: Godot Engine 4.8 (MIT).
+- **Design, map, code, HUD, builder**: original work for this repository; inspired by the fast, colourful CQB feel of modern mobile/PC arena shooters, without reusing any third-party assets, names or layouts.
