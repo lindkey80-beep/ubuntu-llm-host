@@ -3,6 +3,9 @@ name: Debug Ubuntu
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   debug:
     runs-on: ubuntu-latest
@@ -10,7 +13,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
       - name: Start SSH session
         uses: owenthereal/action-upterm@v1
+        timeout-minutes: 330  # leaves time for the save step
         with:
           limit-access-to-users: lindkey80-beep
+
+      - name: Save changes
+        if: always()
+        run: |
+          git add -A
+          git diff --cached --quiet || git commit -m "Save session changes"
+          git pull --rebase
+          git push
