@@ -2,10 +2,6 @@
 
 A compact, original 1v1 shooter arena built for weak hardware: bright coastal-industrial CQB, orange vs teal team identity, three lanes, two overlooks, a jump-friendly container route and a central "07" pylon acting as a landmark. Players and the enemy bot are animated realistic low-poly soldiers (idle / walk / jog / jump / death) and fight with animated first-person weapons: a pistol, an AK-47 and an AWM sniper rifle.
 
-![Deploy overlay](docs/screenshots/00_deploy_overlay.webp)
-![South spawn, first person](docs/screenshots/01_spawn_alpha_fp.webp)
-![Overview from the south](docs/screenshots/04_overview_south.webp)
-
 ## Run it
 
 1. Open the folder in **Godot 4.8** (GL Compatibility renderer, 1280×720).
@@ -38,7 +34,7 @@ Click the window to capture the mouse. Press **Esc** to release it.
 | `H` or `F1` | Hide / show HUD |
 | In free-cam | `Space` up, `Ctrl`/`C` down, `Shift` boost |
 
-The HUD is custom-drawn in a single `Control` (`scripts/hud.gd`, zero child nodes): team/objective plaque, compass, perf badge (FPS, draw calls, primitives), weapon/ammo/score panel, key-hint strip, reticle and live operator telemetry (position, speed, grounded state). The sniper's right-click scope uses a centred circular overlay with a full duplex/mil-dot reticle and a zoomed FOV. Aim assist is configurable in Settings: Off / Mild / Normal / Strong, Sticky + Snap / Sticky / Snap, target Auto / Body / Head, range Close / Medium / Far / Long, and an ADS-only toggle.
+The HUD is custom-drawn in a single `Control` (`scripts/hud.gd`, zero child nodes): team/objective plaque, compass, perf badge (FPS, draw calls, primitives), weapon/ammo/score panel, key-hint strip, reticle and live operator telemetry (position, speed, grounded state). The sniper's right-click scope uses an optical shader overlay (iris mask, machined ocular housing, barrel distortion, edge softness, radial chromatic aberration, glass vignette and breathing/recoil drift) under a full duplex/mil-dot reticle and a zoomed FOV. Aim assist is configurable in Settings: Off / Mild / Normal / Strong, Sticky + Snap / Sticky / Snap, target Auto / Body / Head, range Close / Medium / Far / Long, and an ADS-only toggle.
 
 ### Weapons
 
@@ -48,7 +44,7 @@ The HUD is custom-drawn in a single `Control` (`scripts/hud.gd`, zero child node
 | 2 | AK-47 | 30 / 90 | Auto, 0.105 s | Strong recoil climb, 52° ADS zoom |
 | 3 | AWM sniper | 5 / 25 | Bolt-action, 1.15 s | 70 body / 150 head damage, 18° scope |
 
-Each weapon has baked keyframed `.tres` animations (`idle`, `walk`, `sprint`, `fire`, `reload`, `draw`) from `tools/build_viewmodel_anims.gd`, played on a layered viewmodel rig (mouse sway, ADS blend, spring recoil, muzzle flash, gloved procedural arms). The enemy bot uses the animated realistic soldier with a team tint, chest patch and an IK-driven AK-47 carry pose; gunfire and reloads use tiny synthesised WAVs.
+Each weapon has baked keyframed `.tres` animations (`idle`, `walk`, `sprint`, `fire`, `reload`, `draw`) from `tools/build_viewmodel_anims.gd`, played on a layered viewmodel rig (mouse sway, ADS blend, spring recoil, muzzle flash) with articulated gloved hands (four three-joint fingers, opposing thumb, per-finger trigger/reload poses), two-bone IK forearms with tapered cloth sleeves, glove gauntlets and team armbands. The enemy bot uses the animated realistic soldier with a team tint, chest patch and an IK-driven AK-47 carry pose; gunfire and reloads use tiny synthesised WAVs.
 
 ## Mobile / touch controls
 
@@ -62,8 +58,6 @@ The project auto-detects phones and tablets (Android, iOS, mobile browsers, or a
 - **RESET** — respawn at your current spawn.
 
 Keyboard and mouse keep working alongside touch, so the same build can be tested on a laptop. The project is locked to sensor landscape (`display/window/handheld/orientation=4`), uses `canvas_items` stretch with `expand` so the HUD and touch zones adapt to any phone aspect ratio, and draw positions are hit-tested in logical HUD space on touch events.
-
-![Mobile controls](docs/screenshots/11_mobile_controls.webp)
 
 ## The map
 
@@ -137,10 +131,9 @@ scripts/beacon.gd           Rotating rooftop beacon
 tools/build_arena.gd        Procedural arena generator → arena_mesh.res + arena.tscn
 tools/build_viewmodel_anims.gd  Bakes assets/animations/*_anims.tres
 tools/gen_assets.py         Procedural texture / sign / decal generator
-assets/models/              CC0 soldier + weapon GLBs and licences
+assets/models/              CC0 soldier + weapon GLBs, hand references and licences
 assets/animations/          Baked viewmodel AnimationLibraries (.tres)
 assets/sounds/              Tiny 22 kHz mono gun/reload WAVs (synthesised)
-docs/screenshots/           Captured from the running project
 docs/build_stats.json       Surface / triangle / collider counts from the last bake
 ```
 
@@ -159,7 +152,8 @@ godot --headless --path . --script res://tools/build_arena.gd
 ## Asset credits
 
 - **Textures & signage**: generated for this project by `tools/gen_assets.py` from CC0 ambientCG materials (Concrete042A, Concrete034, CorrugatedSteel009, MetalPlates006, Planks037A, etc.) and a CC0 Poly Haven sky, plus fully original drawn signs, decals and lettering. All sources are CC0; no attribution is required.
-- **Characters**: *Low-poly Soldier* from Mint's Free Animated 3D Characters, CC0 1.0 (https://github.com/mintdotgg/free-animated-3d-characters); `assets/models/soldier.glb`, licence in `assets/models/LICENSE-MINT-CC0.txt`. First-person hands/arms are procedural gloved meshes; *WRAD ARMS* CC0 1.0 licence noted in `assets/models/LICENSE-WRAD-CC0.txt`.
+- **Characters**: *Low-poly Soldier* from Mint's Free Animated 3D Characters, CC0 1.0 (https://github.com/mintdotgg/free-animated-3d-characters); `assets/models/soldier.glb`, licence in `assets/models/LICENSE-MINT-CC0.txt`. First-person hands/arms are procedural articulated gloved meshes with IK sleeves; *WRAD ARMS* CC0 1.0 licence noted in `assets/models/LICENSE-WRAD-CC0.txt`.
+- **First-person hand rig & grip poses**: adapted from *Riposte: Frontline* source code by BenDBSS, MIT License (Copyright (c) 2026 BenDBSS), `https://github.com/BenDBSS/Riposte-Frontline-Source`; licence copy in `assets/models/LICENSE-RIPOSTE-MIT.txt`. Only MIT-covered source/geometry conventions were used — none of the excluded Riposte assets (name/logo, music, Mixamo soldier animations, hit sound, third-party sounds).
 - **Gun sounds**: procedurally synthesised in-project (tiny 22 kHz mono WAVs in `assets/sounds/`, CC0).
 - **Weapons**: *Ultimate Guns Pack* by Quaternius, CC0 1.0; pistol / AK-47 / AWM GLBs live in `assets/models/` with `LICENSE-QUATERNIUS-CC0.txt`.
 - **Fonts**: *Barlow Condensed* and *Rajdhani*, SIL Open Font License 1.1 (licences in `assets/fonts/`).

@@ -1,0 +1,72 @@
+DOCKSIDE // 07 — AI / DEVELOPER CONTEXT
+=======================================
+
+WHERE TO START
+--------------
+1. Main Godot project: `dockside07/`
+   - Open `dockside07/project.godot` with Godot 4.8 (GL Compatibility renderer, 1280x720).
+   - Entry scene: `dockside07/scenes/main.tscn`.
+   - Run: `godot --path dockside07 --rendering-driver opengl3`.
+   - Headless smoke test: `godot --headless --path dockside07 --quit-after 5`.
+   - In a headless/software Linux environment: prepend `xvfb-run -a -s "-screen 0 1280x720x24"` for rendered captures.
+2. Read `dockside07/README.md` for gameplay, controls, map layout, asset credits and rebuild instructions.
+3. Read this file before editing to avoid re-discovering the architecture.
+
+REPOSITORY LAYOUT
+-----------------
+- `dockside07/` — the complete Godot 4.8 game project.
+  - `scripts/main.gd` — CharacterBody3D controller, FP/TP/free-cam, input (keyboard/mouse/touch), HUD creation.
+  - `scripts/combat.gd` — 3-weapon combat, ammo/reload/draw state, bot AI, health/score, ADS camera zoom, `scope_alpha`.
+  - `scripts/viewmodel.gd` — first-person weapon rig, articulated gloved hands, finger/trigger/reload poses, two-bone IK arms/sleeves, ADS sway/recoil/muzzle flash, full-screen optical scope shader overlay.
+  - `scripts/weapon_assets.gd` — shared weapon table (`WEAPONS`), stats, hip/ADS transforms, GLB normaliser and muzzle calculation. Used by viewmodel, third-person player and bots.
+  - `scripts/character_model.gd` — third-person/bot soldier model, team palette, weapon attachment and arm IK.
+  - `scripts/hud.gd` — single-Control custom-drawn HUD (plaque, compass, perf, weapon/ammo, reticle, touch UI, scope reticle/readouts). `_draw_scope()` draws only the reticle/readouts; the lens/housing/vignette/aberration is in `viewmodel.gd`'s scope shader.
+  - `scripts/settings.gd`, `scripts/beacon.gd` — settings persistence, rooftop beacon animation.
+  - `scenes/main.tscn`, `scenes/arena.tscn` — playable scene and generated arena scene.
+  - `assets/models/` — Quaternius CC0 weapon GLBs (`pistol.glb`, `ak47.glb`, `sniper.glb`), Mint CC0 `soldier.glb`, older Riposte hand reference GLBs, licences (`LICENSE-RIPOSTE-MIT.txt` added for ported hand-rig conventions).
+  - `assets/animations/{pistol,ak47,sniper}_anims.tres` — baked viewmodel animation libraries (idle/walk/sprint/fire/reload/draw).
+  - `assets/textures/`, `assets/meshes/`, `assets/sounds/`, `assets/fonts/` — generated CC0/project assets.
+  - `tools/build_arena.gd` — regenerates `assets/meshes/arena_mesh.res`, `scenes/arena.tscn`, `docs/build_stats.json`.
+  - `tools/build_viewmodel_anims.gd` — bakes the `.tres` viewmodel animation libraries. Run: `godot --headless --path dockside07 --script res://tools/build_viewmodel_anims.gd`.
+  - `tools/gen_assets.py` — optional procedural texture/sign/decal generator (reads CC0 source caches).
+  - `tools/_q.gd`, `tools/_inspect_gun.gd` — QA capture / weapon bounds helper scripts.
+  - `docs/build_stats.json` — last arena bake stats. Project screenshots were removed from the project/archive at user request.
+- Root archives: `DOCKSIDE07_v5.zip`, `DOCKSIDE07_v6.tar.xz`, `DOCKSIDE07_v7.tar.xz` (latest, max xz compression, excludes `.godot` cache and screenshots).
+- `.github/workflows/` — CI/host workflow files (unrelated to game runtime).
+
+WHERE THE VISUAL/WEAPON WORK LIVES
+----------------------------------
+- `viewmodel.gd` is the main file for first-person look:
+  - `HAND_ANCHORS`: per-weapon palm positions/bases. Hand-local frame: fingers along -Z, back of hand +Y, thumb side = side * X (-1 right, +1 left).
+  - `HandRig` inner class: procedural glove (palm/back plates, 4 three-joint fingers, opposing thumb) plus per-frame finger/thumb curl poses.
+  - `_hand_curl_base()`: grip/trigger/support finger curl presets per weapon.
+  - `_animate_hands()`: breathing, trigger pull pulse (`_trigger_pulse`), reload/draw/sniper-bolt finger opens.
+  - `_build_sleeve_mesh()`, `_build_arm()`, `_update_arms()` / `_update_arm()`: tapered fabric sleeves, glove cuff and team band, two-bone IK from shoulders in `sway_root` space to hand wrist transforms. Arms follow hands through animations/recoil/ADS.
+  - `SCOPE_SHADER`: canvas_item shader on full-screen `ColorRect` in CanvasLayer 0: closing iris, machined ocular housing, lens distortion, edge blur, chromatic aberration, vignette/glint, breathing drift + recoil kick. Strength mirrors combat's `scope_alpha = smoothstep(0.35, 0.97, ads_eased())`.
+  - `_process()` settles ADS/scope when viewmodel hidden (third-person/free-cam) and syncs CanvasLayer visibility.
+  - `set_weapon()` toggles gun holder + IK arm nodes; `update()` handles ADS, sway, recoil spring, muzzle flash, locomotion clip selection, hands, arms, scope uniforms.
+- `hud.gd::_draw_scope()`: etched duplex/mil-dot reticle with faint glass halo + scope readouts; no longer draws the black mask/rim (shader owns that).
+- `combat.gd`: sets `viewmodel.ads_target`, computes `scope_alpha`, camera FOV zoom (80 -> 18 for sniper), calls `viewmodel.play_fire/kick/trigger_flash` and `update()`.
+- Weapon stats/transforms: edit `weapon_assets.gd::WEAPONS`. Viewmodel normalises models so grip is at origin, barrel is -Z, up is +Y.
+- To re-bake locomotion/fire/reload clips after editing animation code, run `tools/build_viewmodel_anims.gd`; clips target `Play` and `Play/Ads/Mount/Gun_<id>/LeftSupport/LeftHand`.
+
+CONTROLS / GAMEPLAY QUICK REFERENCE
+-----------------------------------
+Mouse look, WASD move, Shift sprint, Space jump, LMB fire, RMB ADS/scope (sniper toggles scope), 1/2/3 or Q/wheel weapons, G reload, V FP/TP, Tab free-cam, R respawn, T swap side, H/F1 toggle HUD. Touch UI auto-detects mobile. Weapon slots: pistol 12/60 semi, AK-47 30/90 auto, AWM sniper 5/25 bolt-action scoped.
+
+LICENSING / ATTRIBUTION
+-----------------------
+- Riposte: Frontline source (https://github.com/BenDBSS/Riposte-Frontline-Source) is MIT (Copyright (c) 2026 BenDBSS). MIT copy is `dockside07/assets/models/LICENSE-RIPOSTE-MIT.txt`.
+- Only MIT-covered procedural hand-rig conventions/grip poses/geometry conventions were adapted; Riposte-excluded items (name/logo, music, Mixamo soldier animations, hit sound, third-party sounds) are NOT used.
+- Other assets: Quaternius weapons CC0, Mint soldier CC0, WRAD arms note CC0, OFL fonts, original generated textures/sounds; see README credits and `assets/models/LICENSE-*`.
+
+IMPORTANT GOTCHAS
+-----------------
+- Running Godot may rewrite `project.godot` and `.import` files or create `*.uid` files. Avoid committing accidental churn; restore unrelated `project.godot`/import diffs if only testing (`git checkout -- dockside07/project.godot ...`, remove untracked `*.uid`).
+- `.godot/` is local imported cache (gitignored) and is excluded from archives.
+- Software rendering (Mesa llvmpipe under Xvfb) is slow (~few FPS); use deterministic pose/capture scripts rather than timing-sensitive tests.
+- Sniper full scope hides `ads_root` at `ads_weight > 0.94` and hides IK arms/sleeves (they are under `sway_root`, not `ads_root`); the scope shader draws the lens over the 3D view. Keep this in mind when adding new viewmodel children.
+- HUD returns early while sniper `scope_alpha > 0.004`; only `_draw_scope()` is drawn then. Scope shader lives on CanvasLayer 0, HUD on default CanvasLayer 1.
+- `dockside07/assets/models/riposte_*.glb` are legacy baked hand meshes from earlier work, no longer used by `viewmodel.gd` (procedural `HandRig` is used instead).
+- Archive rebuild recipe (max compression, no cache):
+  `tar -cf - --exclude='.godot' --exclude='docs/screenshots' dockside07 | xz -9e -T1 -c > DOCKSIDE07_v7.tar.xz`

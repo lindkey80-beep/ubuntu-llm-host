@@ -273,52 +273,31 @@ func _draw() -> void:
 
 
 func _draw_scope(c, alpha: float = 1.0) -> void:
+	# The optical housing, iris mask, lens distortion / chromatic aberration and
+	# vignette are rendered by viewmodel.gd's full-screen scope shader; the HUD
+	# draws the etched duplex reticle and scope readouts on top of the lens.
 	var W := size.x
 	var H := size.y
 	var ctr := Vector2(W * 0.5, H * 0.5)
 	var t := clampf(alpha, 0.0, 1.0)
 	var r: float = minf(W, H) * 0.445
-	# opening iris: the mask hole closes from off-screen down to the lens radius as the rifle comes up
-	var hole: float = lerpf(maxf(W, H) * 0.80, r, t)
 	var ra: float = smoothstep(0.30, 0.85, t)
-	# --- true circular mask: quad strip from the hole to well outside the screen ---
-	var seg := 72
-	var big := maxf(W, H) * 2.4
-	for i in seg:
-		var a0 := TAU * float(i) / float(seg)
-		var a1 := TAU * float(i + 1) / float(seg)
-		var d0 := Vector2(cos(a0), sin(a0))
-		var d1 := Vector2(cos(a1), sin(a1))
-		var quad := PackedVector2Array([
-			ctr + d0 * hole, ctr + d1 * hole, ctr + d1 * big, ctr + d0 * big])
-		draw_colored_polygon(quad, Color.BLACK)
 	if t < 0.02:
 		return
-	# lens edge vignette (inside shadow + soft rim)
-	for i in 6:
-		var rr: float = r - 2.0 - float(i) * 7.0
-		draw_arc(ctr, rr, 0.0, TAU, 110, Color(0.0, 0.0, 0.0, (0.26 - float(i) * 0.036) * ra), 15.0, true)
-	draw_arc(ctr, r - 1.0, 0.0, TAU, 110, Color(0.72, 0.82, 0.78, 0.14 * ra), 2.5, true)
-	# scope body rim
-	draw_arc(ctr, r + 7.0, 0.0, TAU, 110, Color(0.027, 0.035, 0.047, ra), 15.0, true)
-	draw_arc(ctr, r + 0.5, 0.0, TAU, 110, Color(0.17, 0.19, 0.22, ra), 2.5, true)
-	draw_arc(ctr, r + 13.5, 0.0, TAU, 110, Color(0.10, 0.12, 0.145, ra), 2.0, true)
-	# adjustment screws on the rim
-	for a in [0.0, PI * 0.5, PI, PI * 1.5]:
-		var sp := ctr + Vector2(cos(a), sin(a)) * (r + 7.5)
-		draw_circle(sp, 3.2, Color(0.235, 0.267, 0.306, ra))
-		draw_circle(sp, 1.4, Color(0.04, 0.047, 0.06, ra))
-	# subtle lens tint
-	draw_circle(ctr, r - 12.0, Color(0.42, 0.62, 0.56, 0.028 * ra))
-	# full crosshair with centre gap
+	# etched reticle with a faint glass halo so it stays legible in dark scenes
+	var halo := Color(0.78, 0.86, 0.82, 0.10 * ra)
 	var gap := 11.0
-	var col := Color(0.02, 0.03, 0.03, 0.92 * ra)
+	var col := Color(0.012, 0.018, 0.018, 0.94 * ra)
+	draw_line(Vector2(ctr.x - r + 12.0, ctr.y), Vector2(ctr.x - gap, ctr.y), halo, 4.0, true)
+	draw_line(Vector2(ctr.x + gap, ctr.y), Vector2(ctr.x + r - 12.0, ctr.y), halo, 4.0, true)
+	draw_line(Vector2(ctr.x, ctr.y - r + 12.0), Vector2(ctr.x, ctr.y - gap), halo, 4.0, true)
+	draw_line(Vector2(ctr.x, ctr.y + gap), Vector2(ctr.x, ctr.y + r - 12.0), halo, 4.0, true)
 	draw_line(Vector2(ctr.x - r + 12.0, ctr.y), Vector2(ctr.x - gap, ctr.y), col, 2.0, true)
 	draw_line(Vector2(ctr.x + gap, ctr.y), Vector2(ctr.x + r - 12.0, ctr.y), col, 2.0, true)
 	draw_line(Vector2(ctr.x, ctr.y - r + 12.0), Vector2(ctr.x, ctr.y - gap), col, 2.0, true)
 	draw_line(Vector2(ctr.x, ctr.y + gap), Vector2(ctr.x, ctr.y + r - 12.0), col, 2.0, true)
 	# thick duplex posts near the rim
-	var post := Color(0.01, 0.015, 0.015, 0.96 * ra)
+	var post := Color(0.006, 0.010, 0.010, 0.97 * ra)
 	draw_line(Vector2(ctr.x - r + 10.0, ctr.y), Vector2(ctr.x - r + 86.0, ctr.y), post, 5.0, true)
 	draw_line(Vector2(ctr.x + r - 10.0, ctr.y), Vector2(ctr.x + r - 86.0, ctr.y), post, 5.0, true)
 	draw_line(Vector2(ctr.x, ctr.y + r - 10.0), Vector2(ctr.x, ctr.y + r - 86.0), post, 5.0, true)
@@ -329,16 +308,17 @@ func _draw_scope(c, alpha: float = 1.0) -> void:
 		if y > ctr.y + r - 96.0:
 			break
 		var w := 16.0 if i % 2 == 0 else 9.0
+		draw_line(Vector2(ctr.x - w, y), Vector2(ctr.x + w, y), halo, 3.0, true)
 		draw_line(Vector2(ctr.x - w, y), Vector2(ctr.x + w, y), col, 1.6, true)
 		if i % 2 == 0:
-			_txt(Vector2(ctr.x + 26.0, y + 5.0), str(i * 2), _rs, 12, Color(0.9, 0.95, 0.92, 0.72 * ra))
+			_txt(Vector2(ctr.x + 26.0, y + 5.0), str(i * 2), _rs, 12, Color(0.93, 0.97, 0.94, 0.78 * ra))
 	for i in [-3, -2, -1, 1, 2, 3]:
 		var x := ctr.x + float(i) * 31.0
 		var hh := 14.0 if absi(i) % 2 == 0 else 8.0
 		draw_line(Vector2(x, ctr.y - hh), Vector2(x, ctr.y + hh), col, 1.5, true)
-	# centre dot
-	draw_circle(ctr, 3.4, Color(0.0, 0.0, 0.0, 0.9 * ra))
-	draw_circle(ctr, 2.0, Color(1.0, 0.353, 0.235, ra))
+	# illuminated centre dot
+	draw_circle(ctr, 4.0, Color(0.0, 0.0, 0.0, 0.92 * ra))
+	draw_circle(ctr, 2.2, Color(1.0, 0.353, 0.235, ra))
 	# minimal scope readout (no panels covering the lens)
 	var widx: int = clampi(int(c.weapon), 0, WA.WEAPONS.size() - 1)
 	var wdef: Dictionary = WA.WEAPONS[widx]
