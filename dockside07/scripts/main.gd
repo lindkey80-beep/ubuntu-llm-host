@@ -149,6 +149,8 @@ func _apply_look(amount: Vector2) -> void:
 	amount *= look_scale
 	if combat and combat.scoped:
 		amount *= cam.fov / combat.base_fov * ads_sens[1 if combat.weapon == 2 else 0]
+	if combat and mode == "fp":
+		amount *= combat.aim_assist_scale()
 	if mode == "free":
 		free_yaw -= amount.x
 		free_pitch = clampf(free_pitch - amount.y, -1.45, 1.45)

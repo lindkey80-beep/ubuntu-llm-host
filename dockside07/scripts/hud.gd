@@ -109,10 +109,8 @@ func _draw() -> void:
 		return
 	var cb = get_tree().current_scene.combat
 	if not editing and cb and cb.scoped and cb.weapon == 2:
-		var rad := size.y * 0.42
-		draw_arc(size * 0.5, rad + size.x * 0.5, 0.0, TAU, 72, Color.BLACK, size.x)
-		draw_line(Vector2(size.x * 0.5 - rad, size.y * 0.5), Vector2(size.x * 0.5 + rad, size.y * 0.5), Color.BLACK, 2.0)
-		draw_line(Vector2(size.x * 0.5, size.y * 0.5 - rad), Vector2(size.x * 0.5, size.y * 0.5 + rad), Color.BLACK, 2.0)
+		_draw_scope(cb)
+		return
 	if editing:
 		_draw_touch(_team_col(), false)
 		_extra_buttons()
@@ -272,6 +270,76 @@ func _draw() -> void:
 			_txt(Vector2(ox, oy + 184), "1-3 / Q weapons   ·   V third-person view   ·   TAB free-cam   ·   T swap side", _rm, 16, MUTED, HORIZONTAL_ALIGNMENT_CENTER, cw3)
 		draw_rect(Rect2(ox + 150, oy + 200, cw3 - 300, 30), Color(tc.r, tc.g, tc.b, 0.2))
 		_txt(Vector2(ox, oy + 220), "TAP ANYWHERE TO START" if touch else "CLICK ANYWHERE TO CAPTURE THE MOUSE", _rs, 14, YELLOW, HORIZONTAL_ALIGNMENT_CENTER, cw3)
+
+
+func _draw_scope(c) -> void:
+	var W := size.x
+	var H := size.y
+	var ctr := Vector2(W * 0.5, H * 0.5)
+	var r: float = minf(W, H) * 0.445
+	# black surround outside the lens, centred on screen
+	draw_rect(Rect2(0.0, 0.0, W, ctr.y - r), Color.BLACK)
+	draw_rect(Rect2(0.0, ctr.y + r, W, H - (ctr.y + r) + 2.0), Color.BLACK)
+	draw_rect(Rect2(0.0, ctr.y - r, ctr.x - r, r * 2.0), Color.BLACK)
+	draw_rect(Rect2(ctr.x + r, ctr.y - r, W - (ctr.x + r) + 2.0, r * 2.0), Color.BLACK)
+	# lens edge vignette (inside shadow + soft rim)
+	for i in 6:
+		var rr: float = r - 2.0 - float(i) * 7.0
+		draw_arc(ctr, rr, 0.0, TAU, 110, Color(0.0, 0.0, 0.0, 0.26 - float(i) * 0.036), 15.0, true)
+	draw_arc(ctr, r - 1.0, 0.0, TAU, 110, Color(0.72, 0.82, 0.78, 0.14), 2.5, true)
+	# scope body rim
+	draw_arc(ctr, r + 7.0, 0.0, TAU, 110, Color("#07090c"), 15.0, true)
+	draw_arc(ctr, r + 0.5, 0.0, TAU, 110, Color("#2b3139"), 2.5, true)
+	draw_arc(ctr, r + 13.5, 0.0, TAU, 110, Color("#1a1f25"), 2.0, true)
+	# adjustment screws on the rim
+	for a in [0.0, PI * 0.5, PI, PI * 1.5]:
+		var sp := ctr + Vector2(cos(a), sin(a)) * (r + 7.5)
+		draw_circle(sp, 3.2, Color("#3c444e"))
+		draw_circle(sp, 1.4, Color("#0a0c0f"))
+	# subtle lens tint
+	draw_circle(ctr, r - 12.0, Color(0.42, 0.62, 0.56, 0.028))
+	# full crosshair with centre gap
+	var gap := 11.0
+	var col := Color(0.02, 0.03, 0.03, 0.92)
+	draw_line(Vector2(ctr.x - r + 12.0, ctr.y), Vector2(ctr.x - gap, ctr.y), col, 2.0, true)
+	draw_line(Vector2(ctr.x + gap, ctr.y), Vector2(ctr.x + r - 12.0, ctr.y), col, 2.0, true)
+	draw_line(Vector2(ctr.x, ctr.y - r + 12.0), Vector2(ctr.x, ctr.y - gap), col, 2.0, true)
+	draw_line(Vector2(ctr.x, ctr.y + gap), Vector2(ctr.x, ctr.y + r - 12.0), col, 2.0, true)
+	# thick duplex posts near the rim
+	var post := Color(0.01, 0.015, 0.015, 0.96)
+	draw_line(Vector2(ctr.x - r + 10.0, ctr.y), Vector2(ctr.x - r + 86.0, ctr.y), post, 5.0, true)
+	draw_line(Vector2(ctr.x + r - 10.0, ctr.y), Vector2(ctr.x + r - 86.0, ctr.y), post, 5.0, true)
+	draw_line(Vector2(ctr.x, ctr.y + r - 10.0), Vector2(ctr.x, ctr.y + r - 86.0), post, 5.0, true)
+	draw_line(Vector2(ctr.x, ctr.y - r + 10.0), Vector2(ctr.x, ctr.y - r - 86.0 + 86.0), post, 5.0, true)
+	# mil-dot ladder below centre and windage ticks
+	for i in range(1, 7):
+		var y := ctr.y + float(i) * 27.0
+		if y > ctr.y + r - 96.0:
+			break
+		var w := 16.0 if i % 2 == 0 else 9.0
+		draw_line(Vector2(ctr.x - w, y), Vector2(ctr.x + w, y), col, 1.6, true)
+		if i % 2 == 0:
+			_txt(Vector2(ctr.x + 26.0, y + 5.0), str(i * 2), _rs, 12, Color(0.9, 0.95, 0.92, 0.72))
+	for i in [-3, -2, -1, 1, 2, 3]:
+		var x := ctr.x + float(i) * 31.0
+		var hh := 14.0 if absi(i) % 2 == 0 else 8.0
+		draw_line(Vector2(x, ctr.y - hh), Vector2(x, ctr.y + hh), col, 1.5, true)
+	# centre dot
+	draw_circle(ctr, 3.4, Color(0.0, 0.0, 0.0, 0.9))
+	draw_circle(ctr, 2.0, Color("#ff5a3c"))
+	# minimal scope readout (no panels covering the lens)
+	var widx: int = clampi(int(c.weapon), 0, WA.WEAPONS.size() - 1)
+	var wdef: Dictionary = WA.WEAPONS[widx]
+	var tc := _team_col()
+	var ly := ctr.y + r - 74.0
+	draw_line(Vector2(ctr.x - 160.0, ly - 22.0), Vector2(ctr.x + 160.0, ly - 22.0), Color(1, 1, 1, 0.22), 1.0)
+	_txt(Vector2(ctr.x - 158.0, ly), str(wdef.short), _fb, 26, Color(1, 1, 1, 0.92))
+	_txt(Vector2(ctr.x - 158.0, ly + 20.0), "SCOPE  //  %.1fx ZOOM" % (float(c.base_fov) / maxf(float(c.zooms[2]) if c.zooms.size() > 2 else 18.0, 1.0)), _rs, 12, Color(0.82, 0.9, 0.88, 0.72))
+	_txt(Vector2(ctr.x + 40.0, ly + 2.0), "%d / %d" % [int(c.ammo[widx]), int(c.reserve[widx])], _fb, 24, Color(1, 1, 1, 0.92), HORIZONTAL_ALIGNMENT_RIGHT, 118)
+	_txt(Vector2(ctr.x + 40.0, ly + 20.0), "ROUNDS", _rs, 12, Color(0.82, 0.9, 0.88, 0.72), HORIZONTAL_ALIGNMENT_RIGHT, 118)
+	# corner telemetry in the black surround
+	_txt(Vector2(34.0, 42.0), "DOCKSIDE // 07  ·  AWM SCOPE", _rs, 13, Color(0.75, 0.82, 0.86, 0.65))
+	_txt(Vector2(0.0, H - 28.0), "YOU %d : %d BOT   ·   HP %d   ·   ENEMY %d" % [int(c.score[0]), int(c.score[1]), int(c.hp), int(c.bot_hp)], _rs, 14, Color(tc.r, tc.g, tc.b, 0.85), HORIZONTAL_ALIGNMENT_CENTER, W)
 
 
 func _draw_touch(tc: Color, free_mode: bool) -> void:

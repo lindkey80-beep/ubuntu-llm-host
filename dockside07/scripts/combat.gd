@@ -14,6 +14,15 @@ var _sfx_streams: Dictionary = {}
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _sfx_next := 0
 var _shot_played := false
+# --- aim assist (configured from settings.gd) ---
+var aim_assist_level := 2        # 0 off, 1 mild, 2 normal, 3 strong
+var aim_assist_mode := "both"    # both / sticky / snap
+var aim_assist_target := "auto"  # auto / body / head
+var aim_assist_range := 20.0
+var aim_assist_ads_only := false
+var assist_locked := false
+var _assist_angle := 99.0
+var _assist_cone := 0.0
 var weapon := 0  # 0 pistol, 1 AK-47, 2 AWM sniper
 var scoped := false
 var base_fov := 80.0
@@ -193,9 +202,73 @@ func swap() -> void:
 	select_weapon((weapon + 1) % WA.WEAPONS.size())
 
 
+func aim_assist_scale() -> float:
+	if not assist_locked or aim_assist_mode == "snap":
+		return 1.0
+	var sticky: float = [0.0, 0.28, 0.42, 0.56][clampi(aim_assist_level, 0, 3)]
+	var falloff: float = clampf(1.0 - _assist_angle / maxf(_assist_cone, 0.001), 0.0, 1.0)
+	return 1.0 - sticky * (0.35 + 0.65 * falloff)
+
+
+func _assist_aim_point() -> Vector3:
+	var head := bot.global_position + Vector3(0.0, 0.66, 0.0)
+	var body := bot.global_position + Vector3(0.0, 0.26, 0.0)
+	match aim_assist_target:
+		"head":
+			return head
+		"body":
+			return body
+	return head if scoped else body
+
+
+func _update_aim_assist(delta: float) -> void:
+	assist_locked = false
+	if aim_assist_level <= 0 or _bot_dead_t > 0.0 or main.mode != "fp":
+		return
+	if aim_assist_ads_only and not (scoped or viewmodel.ads_weight > 0.5):
+		return
+	var cam_pos: Vector3 = main.cam.global_position
+	var tgt := _assist_aim_point()
+	var to := tgt - cam_pos
+	var dist := to.length()
+	if dist > aim_assist_range or dist < 0.4:
+		return
+	if not _sees(cam_pos, tgt):
+		return
+	var fwd: Vector3 = -main.cam.global_transform.basis.z
+	var ang := fwd.angle_to(to.normalized())
+	_assist_cone = [0.0, 0.28, 0.42, 0.55][clampi(aim_assist_level, 0, 3)]
+	if ang > _assist_cone:
+		return
+	assist_locked = true
+	_assist_angle = ang
+	if aim_assist_mode == "sticky":
+		return
+	# magnetic pull toward the target point (stronger when aiming / firing)
+	var firing: bool = trigger or (not main.touch_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+	if not (firing or scoped or viewmodel.ads_weight > 0.35):
+		return
+	var falloff: float = clampf(1.0 - ang / _assist_cone, 0.0, 1.0)
+	var rate: float = [0.0, 0.9, 1.7, 2.7][clampi(aim_assist_level, 0, 3)]
+	if firing:
+		rate *= 1.5
+	if aim_assist_mode == "both":
+		rate *= 0.72
+	var step: float = rate * (0.35 + 0.65 * falloff) * delta
+	var dn := to / dist
+	var want_yaw: float = atan2(-dn.x, -dn.z)
+	var want_pitch: float = asin(clampf(dn.y, -1.0, 1.0))
+	var dyaw: float = clampf(wrapf(want_yaw - main.yaw, -PI, PI), -step, step)
+	var dpitch: float = clampf(want_pitch - main.pitch, -step, step)
+	main.yaw += dyaw
+	main.pitch = clampf(main.pitch + dpitch, -1.45, 1.45)
+
+
 func add_look(amount: Vector2) -> void:
 	if viewmodel:
 		viewmodel.add_look(amount)
+
+
 
 
 func on_player_team_changed() -> void:
@@ -250,6 +323,8 @@ func _physics_process(delta: float) -> void:
 			var take: int = mini(need, reserve[weapon])
 			ammo[weapon] += take
 			reserve[weapon] -= take
+	# --- aim assist (updates lock + snap, sticky handled in add_look) ---
+	_update_aim_assist(delta)
 	# --- firing ---
 	var firing: bool = trigger or (not main.touch_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 	var pressed: bool = firing and not _prev_fire
@@ -345,7 +420,7 @@ func _shoot() -> void:
 	var h := _ray(from, from + aim * 90.0, main.player)
 	if not h.is_empty() and h.collider == bot:
 		hit_t = 0.15
-		var head: bool = h.position.y > bot.position.y + 0.30
+		var head: bool = h.position.y > bot.position.y + 0.50
 		bot_hp -= int(w.head) if head else int(w.damage)
 		if bot_hp <= 0:
 			bot_hp = 0

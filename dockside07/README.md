@@ -38,7 +38,7 @@ Click the window to capture the mouse. Press **Esc** to release it.
 | `H` or `F1` | Hide / show HUD |
 | In free-cam | `Space` up, `Ctrl`/`C` down, `Shift` boost |
 
-The HUD is custom-drawn in a single `Control` (`scripts/hud.gd`, zero child nodes): team/objective plaque, compass, perf badge (FPS, draw calls, primitives), weapon/ammo/score panel, key-hint strip, reticle and live operator telemetry (position, speed, grounded state). The sniper's right-click scope uses a circular mask and a zoomed FOV.
+The HUD is custom-drawn in a single `Control` (`scripts/hud.gd`, zero child nodes): team/objective plaque, compass, perf badge (FPS, draw calls, primitives), weapon/ammo/score panel, key-hint strip, reticle and live operator telemetry (position, speed, grounded state). The sniper's right-click scope uses a centred circular overlay with a full duplex/mil-dot reticle and a zoomed FOV. Aim assist is configurable in Settings: Off / Mild / Normal / Strong, Sticky + Snap / Sticky / Snap, target Auto / Body / Head, range Close / Medium / Far / Long, and an ADS-only toggle.
 
 ### Weapons
 

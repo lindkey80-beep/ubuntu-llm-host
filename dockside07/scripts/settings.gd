@@ -11,6 +11,11 @@ var OPTS := {
 	"fog": ["Fog", [false, true], ["Off", "On"], 1],
 	"bot": ["Bot difficulty", [0, 1, 2], ["Easy", "Normal", "Hard"], 1],
 	"hud": ["HUD", [false, true], ["Full", "Minimal"], 0],
+	"aim": ["Aim assist", [0, 1, 2, 3], ["Off", "Mild", "Normal", "Strong"], 2],
+	"aim_mode": ["Assist style", ["both", "sticky", "snap"], ["Sticky + Snap", "Sticky aim", "Snap only"], 0],
+	"aim_target": ["Aim target", ["auto", "body", "head"], ["Auto", "Body", "Head"], 0],
+	"aim_range": ["Assist range", [12.0, 20.0, 30.0, 45.0], ["Close", "Medium", "Far", "Long"], 1],
+	"aim_ads": ["Assist only ADS", [false, true], ["Off", "On"], 0],
 }
 var main: Node
 var idx := {}
@@ -158,6 +163,11 @@ func apply() -> void:
 			main.combat.zooms = [values.zoom + 12.0, values.zoom, values.szoom]
 	if main.get("combat"):
 		main.combat.level = _val("bot")
+		main.combat.aim_assist_level = int(_val("aim"))
+		main.combat.aim_assist_mode = str(_val("aim_mode"))
+		main.combat.aim_assist_target = str(_val("aim_target"))
+		main.combat.aim_assist_range = float(_val("aim_range"))
+		main.combat.aim_assist_ads_only = bool(_val("aim_ads"))
 	get_viewport().scaling_3d_scale = _val("scale")
 	Engine.max_fps = _val("fps")
 	var sun: DirectionalLight3D = main.find_child("Sun", true, false)

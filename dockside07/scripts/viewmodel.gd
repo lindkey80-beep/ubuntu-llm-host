@@ -61,14 +61,12 @@ func setup() -> void:
 	mount_root.name = "Mount"
 	ads_root.add_child(mount_root)
 
-	_sleeve_main = _mat(WA.TEAM_COLORS.ALPHA.main, 0.88)
+	_sleeve_main = _mat(WA.TEAM_COLORS.ALPHA.main.darkened(0.22), 0.92)
 	_sleeve_dark = _mat(WA.TEAM_COLORS.ALPHA.dark, 0.92)
-	_skin_mat = _mat(WA.SKIN.darkened(0.05), 0.86)
-	_glove_mat = _mat(Color("#1c1e23"), 0.9)
-	_glove_pad = _mat(Color("#363b44"), 0.85)
-	_sleeve_mat = _mat(Color("#22252a"), 0.94)
-	for m in [_sleeve_main, _sleeve_dark, _skin_mat, _glove_mat, _glove_pad, _sleeve_mat]:
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_skin_mat = _mat(WA.SKIN.darkened(0.10), 0.86)
+	_glove_mat = _mat(Color("#1a1d22"), 0.96)
+	_glove_pad = _mat(Color("#333a44"), 0.90)
+	_sleeve_mat = _mat(Color("#242820"), 0.98)
 
 	for w in WA.WEAPONS:
 		_build_gun(w)
@@ -147,6 +145,91 @@ func _limb(parent: Node3D, a: Vector3, b: Vector3, thickness: float, mat: Materi
 	parent.add_child(mi)
 	return mi
 
+func _blob(parent: Node3D, radius: float, height: float, scl: Vector3, at: Vector3, mat: Material, rot := Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CapsuleMesh.new()
+	cm.radius = radius
+	cm.height = maxf(height, radius * 2.0 + 0.002)
+	cm.radial_segments = 14
+	cm.rings = 4
+	cm.material = mat
+	mi.mesh = cm
+	mi.position = at
+	mi.rotation = rot
+	mi.scale = scl
+	_no_shadow(mi)
+	parent.add_child(mi)
+	return mi
+
+
+func _forearm(parent: Node3D, wrist: Vector3, elbow: Vector3) -> void:
+	var v := elbow - wrist
+	# padded glove gauntlet over the wrist
+	_limb(parent, wrist, wrist + v * 0.19, 0.078, _glove_mat)
+	# velcro wrist strap
+	_limb(parent, wrist + v * 0.035, wrist + v * 0.085, 0.088, _glove_pad)
+	# team colour cuff
+	_limb(parent, wrist + v * 0.15, wrist + v * 0.27, 0.094, _sleeve_main)
+	# heavy fabric sleeve to the elbow
+	_limb(parent, wrist + v * 0.22, elbow, 0.100, _sleeve_mat)
+
+
+func _hand_grip(parent: Node3D, side: float, offset: Vector3, elbow: Vector3) -> void:
+	var s := side
+	# palm block (flattened capsule) on the outside of the grip
+	_blob(parent, 0.031, 0.110, Vector3(0.70, 1.06, 0.98), offset + Vector3(0.054 * s, -0.006, 0.010), _glove_mat, Vector3(0.10, 0.0, 0.06 * s))
+	# padded back-of-hand panel
+	_blob(parent, 0.026, 0.080, Vector3(0.38, 1.0, 0.96), offset + Vector3(0.078 * s, -0.002, 0.002), _glove_pad, Vector3(0.08, 0.0, 0.06 * s))
+	# four fingers curling around the front of the grip
+	var rows := [0.024, 0.005, -0.014, -0.033]
+	var lens := [1.0, 1.0, 0.96, 0.86]
+	for i in 4:
+		var y: float = rows[i]
+		var k: float = lens[i]
+		var p0 := offset + Vector3(0.054 * s, y, 0.008)
+		var p1 := offset + Vector3(0.046 * s, y - 0.002, -0.026)
+		var p2 := offset + Vector3(0.012 * s, y - 0.004, -0.045 * k)
+		var p3 := offset + Vector3(-0.024 * s * k, y - 0.007, -0.031 * k)
+		_limb(parent, p0, p1, 0.027 * k, _glove_mat)
+		_limb(parent, p1, p2, 0.025 * k, _glove_mat)
+		_limb(parent, p2, p3, 0.022 * k, _glove_mat)
+	# thumb locking over the top of the grip
+	var t0 := offset + Vector3(0.038 * s, 0.036, 0.026)
+	var t1 := offset + Vector3(0.006 * s, 0.051, -0.006)
+	var t2 := offset + Vector3(-0.028 * s, 0.040, -0.024)
+	_limb(parent, t0, t1, 0.029, _glove_mat)
+	_limb(parent, t1, t2, 0.026, _glove_mat)
+	var wrist := offset + Vector3(0.060 * s, -0.056, 0.050)
+	_forearm(parent, wrist, elbow)
+
+
+func _hand_support(parent: Node3D, elbow: Vector3) -> void:
+	# cupped palm under the handguard, long axis along the barrel
+	_blob(parent, 0.038, 0.136, Vector3(0.78, 1.0, 0.56), Vector3(-0.006, -0.048, 0.010), _glove_mat, Vector3(PI * 0.5, 0.0, 0.0))
+	# padded panel on the outer left edge of the hand
+	_blob(parent, 0.028, 0.104, Vector3(0.34, 1.0, 0.76), Vector3(-0.042, -0.041, 0.010), _glove_pad, Vector3(PI * 0.5, 0.0, 0.0))
+	# four fingers wrapping up the left side of the handguard
+	var zs := [-0.038, -0.016, 0.007, 0.029]
+	var lens := [1.0, 1.0, 0.96, 0.86]
+	for i in 4:
+		var z: float = zs[i]
+		var k: float = lens[i]
+		var p0 := Vector3(-0.012, -0.044, z)
+		var p1 := Vector3(-0.049, -0.008, z)
+		var p2 := Vector3(-0.046, 0.021, z + 0.002)
+		var p3 := Vector3(-0.020, 0.033, z + 0.003)
+		_limb(parent, p0, p1, 0.027 * k, _glove_mat)
+		_limb(parent, p1, p2, 0.025 * k, _glove_mat)
+		_limb(parent, p2, p3, 0.022 * k, _glove_mat)
+	# thumb braced on the right side
+	var t0 := Vector3(0.014, -0.050, 0.044)
+	var t1 := Vector3(0.041, -0.016, 0.050)
+	var t2 := Vector3(0.035, 0.016, 0.038)
+	_limb(parent, t0, t1, 0.028, _glove_mat)
+	_limb(parent, t1, t2, 0.025, _glove_mat)
+	var wrist := Vector3(-0.018, -0.060, 0.068)
+	_forearm(parent, wrist, elbow)
+
 
 func _build_gun(w: Dictionary) -> void:
 	var holder := Node3D.new()
@@ -162,28 +245,22 @@ func _build_gun(w: Dictionary) -> void:
 	if mz:
 		muzzles[w.id] = mz
 
-	# --- right arm: tactical glove wrapped around the grip + sleeved forearm ---
-	_capsule(holder, 0.029, 0.086, Vector3(0.004, -0.016, 0.012), _glove_mat, Vector3(0.12, 0.0, 0.06))
-	for i in 4:
-		_capsule(holder, 0.0095, 0.060, Vector3(-0.004, 0.010 - i * 0.0185, -0.024), _glove_mat, Vector3(0.0, 0.0, PI * 0.5))
-	_capsule(holder, 0.0105, 0.052, Vector3(-0.030, -0.004, 0.002), _glove_mat, Vector3(0.25, 0.0, 0.55))
-	_box(holder, Vector3(0.052, 0.022, 0.026), Vector3(0.008, -0.050, -0.026), _glove_pad, Vector3(0.10, 0.0, 0.05))
-	var wrist := Vector3(0.026, -0.052, 0.052)
-	var elbow := Vector3(0.250, -0.520, 0.370)
-	_limb(holder, wrist, wrist.lerp(elbow, 0.20), 0.068, _glove_mat)
-	_limb(holder, wrist.lerp(elbow, 0.10), wrist.lerp(elbow, 0.22), 0.078, _sleeve_main)
-	_limb(holder, wrist.lerp(elbow, 0.14), elbow, 0.076, _sleeve_mat)
+	# --- right hand: bulky tactical glove wrapped around the grip ---
+	_hand_grip(holder, 1.0, Vector3.ZERO, Vector3(0.33, -0.42, 0.14))
 
-	# --- left arm: gloved support hand, animated during reload ---
-	var support := Vector3(-0.030, -0.036, 0.020)
-	var left_elbow := Vector3(-0.240, -0.470, 0.310)
+	# --- left arm: support hand (animated during reload) ---
+	var support := Vector3(-0.012, -0.022, 0.008)
+	var left_mode := "grip"
+	var left_elbow := Vector3(-0.33, -0.398, 0.132)
 	match w.id:
 		"ak47":
-			support = Vector3(0.0, 0.078, -0.170)
-			left_elbow = Vector3(-0.270, -0.510, 0.360)
+			support = Vector3(0.0, 0.078, -0.165)
+			left_mode = "support"
+			left_elbow = Vector3(-0.33, -0.498, 0.305)
 		"sniper":
-			support = Vector3(0.0, 0.018, -0.185)
-			left_elbow = Vector3(-0.260, -0.510, 0.340)
+			support = Vector3(0.0, 0.024, -0.185)
+			left_mode = "support"
+			left_elbow = Vector3(-0.33, -0.444, 0.325)
 	var left_support := Node3D.new()
 	left_support.name = "LeftSupport"
 	left_support.position = support
@@ -191,17 +268,10 @@ func _build_gun(w: Dictionary) -> void:
 	var left_hand := Node3D.new()
 	left_hand.name = "LeftHand"
 	left_support.add_child(left_hand)
-	_capsule(left_hand, 0.028, 0.084, Vector3(0.0, -0.016, 0.002), _glove_mat, Vector3(0.05, 0.0, 0.08))
-	for i in 4:
-		_capsule(left_hand, 0.0095, 0.058, Vector3(0.016, -0.016, -0.036 + i * 0.024), _glove_mat, Vector3(0.0, 0.0, PI * 0.5))
-	_capsule(left_hand, 0.0105, 0.050, Vector3(-0.026, 0.018, 0.012), _glove_mat, Vector3(0.2, 0.0, -0.45))
-	_box(left_hand, Vector3(0.032, 0.022, 0.056), Vector3(-0.018, -0.038, 0.002), _glove_pad, Vector3(0.0, 0.0, 0.15))
-	var lwrist := Vector3(0.0, -0.030, 0.032)
-	var lelbow := left_elbow - support
-	_limb(left_hand, lwrist, lwrist.lerp(lelbow, 0.20), 0.068, _glove_mat)
-	_limb(left_hand, lwrist.lerp(lelbow, 0.10), lwrist.lerp(lelbow, 0.22), 0.078, _sleeve_main)
-	_limb(left_hand, lwrist.lerp(lelbow, 0.14), lelbow, 0.076, _sleeve_mat)
-
+	if left_mode == "support":
+		_hand_support(left_hand, left_elbow)
+	else:
+		_hand_grip(left_hand, -1.0, Vector3(0.012, -0.020, 0.004), left_elbow)
 
 func _build_flash() -> void:
 	flash_root = Node3D.new()
@@ -358,8 +428,9 @@ func update(delta: float, speed: float, grounded: bool) -> void:
 	# --- mouse sway ---
 	_sway_target = _sway_target.lerp(Vector2.ZERO, clampf(delta * 9.0, 0.0, 1.0))
 	_sway = _sway.lerp(_sway_target, clampf(delta * 14.0, 0.0, 1.0))
-	sway_root.rotation = Vector3(deg_to_rad(_sway.y * 0.55), deg_to_rad(_sway.x), deg_to_rad(_sway.x * 0.5))
-	sway_root.position = Vector3(-_sway.x * 0.0009, _sway.y * 0.0009, 0.0)
+	var sway_k := 1.0 - 0.85 * aw
+	sway_root.rotation = Vector3(deg_to_rad(_sway.y * 0.55 * sway_k), deg_to_rad(_sway.x * sway_k), deg_to_rad(_sway.x * 0.5 * sway_k))
+	sway_root.position = Vector3(-_sway.x * 0.0009 * sway_k, _sway.y * 0.0009 * sway_k, 0.0)
 
 	# --- spring recoil ---
 	_recoil_vel += (-_recoil * 260.0 - _recoil_vel * 26.0) * delta
