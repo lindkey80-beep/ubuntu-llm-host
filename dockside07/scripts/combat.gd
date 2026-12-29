@@ -25,6 +25,7 @@ var _assist_angle := 99.0
 var _assist_cone := 0.0
 var weapon := 0  # 0 pistol, 1 AK-47, 2 AWM sniper
 var scoped := false
+var scope_alpha := 0.0  # 0..1 sniper ocular mask blend driven by the eased ADS weight
 var base_fov := 80.0
 var zooms := [64.0, 52.0, 18.0]
 var ammo: Array[int] = [12, 30, 5]
@@ -301,8 +302,15 @@ func _physics_process(delta: float) -> void:
 	if main.mode != "fp":
 		scoped = false
 	viewmodel.ads_target = scoped and _reload <= 0.0 and _draw <= 0.0
+	var aw: float = viewmodel.ads_eased()
 	var zoom: float = zooms[clampi(weapon, 0, zooms.size() - 1)]
-	main.cam.fov = lerpf(main.cam.fov, zoom if scoped else base_fov, minf(delta * 14.0, 1.0))
+	# Camera zoom follows the eased ADS blend (Riposte vmFovAt): the scope-in zoom and the
+	# ocular mask close together, and opening back up is just as smooth.
+	main.cam.fov = lerpf(main.cam.fov, lerpf(base_fov, zoom, aw), minf(delta * 26.0, 1.0))
+	if weapon == 2:
+		scope_alpha = smoothstep(0.35, 0.97, aw)
+	else:
+		scope_alpha = 0.0
 	if bot_flash:
 		bot_flash.visible = _bot_flash_t > 0.0 and _bot_dead_t <= 0.0
 	if not main._is_captured() or main.menu.is_open() or main.hud.editing or main.mode == "free":

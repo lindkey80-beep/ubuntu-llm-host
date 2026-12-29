@@ -39,12 +39,18 @@ var _speed := 0.0
 var _grounded := true
 var _sleeve_main: StandardMaterial3D
 var _sleeve_dark: StandardMaterial3D
-var _skin_mat: StandardMaterial3D
 var _glove_mat: StandardMaterial3D
-var _glove_pad: StandardMaterial3D
 var _sleeve_mat: StandardMaterial3D
+var _hand_mat: StandardMaterial3D
 var _flash_scale := 1.0
 var _weapon_index := 0
+
+# Riposte: Frontline first-person hand frames (MIT, see assets/models/LICENSE-RIPOSTE-MIT.txt).
+# Hand local space: palm at origin, fingers along -Z, back of hand +Y, thumb toward side * X.
+var _hand_r_basis := Basis(Vector3(0.0, -0.9461, 0.324), Vector3(1.0, 0.0, 0.0), Vector3(0.0, 0.324, 0.9461)).orthonormalized()
+var _hand_rp_basis := Basis(Vector3(0.0, -0.976, 0.218), Vector3(1.0, 0.0, 0.0), Vector3(0.0, 0.218, 0.976)).orthonormalized()
+var _hand_l_basis := Basis(Vector3(-0.4606, 0.2824, -0.8415), Vector3(-0.1148, -0.959, -0.259), Vector3(-0.8801, -0.0227, 0.4742)).orthonormalized()
+var _hand_lp_basis := Basis(Vector3(0.0, 0.976, -0.218), Vector3(-1.0, 0.0, 0.0), Vector3(0.0, 0.218, 0.976)).orthonormalized()
 
 
 func setup() -> void:
@@ -61,12 +67,15 @@ func setup() -> void:
 	mount_root.name = "Mount"
 	ads_root.add_child(mount_root)
 
-	_sleeve_main = _mat(WA.TEAM_COLORS.ALPHA.main.darkened(0.22), 0.92)
-	_sleeve_dark = _mat(WA.TEAM_COLORS.ALPHA.dark, 0.92)
-	_skin_mat = _mat(WA.SKIN.darkened(0.10), 0.86)
-	_glove_mat = _mat(Color("#1a1d22"), 0.96)
-	_glove_pad = _mat(Color("#333a44"), 0.90)
-	_sleeve_mat = _mat(Color("#242820"), 0.98)
+	_sleeve_main = _mat(WA.TEAM_COLORS.ALPHA.main.darkened(0.18), 0.94)
+	_sleeve_dark = _mat(WA.TEAM_COLORS.ALPHA.dark, 0.94)
+	_glove_mat = _mat(Color("#23262b"), 0.94)
+	_sleeve_mat = _mat(Color("#33372d"), 0.97)
+	_hand_mat = StandardMaterial3D.new()
+	_hand_mat.albedo_color = Color(0.44, 0.42, 0.38)
+	_hand_mat.vertex_color_use_as_albedo = true
+	_hand_mat.roughness = 0.87
+	_hand_mat.metallic = 0.0
 
 	for w in WA.WEAPONS:
 		_build_gun(w)
@@ -162,73 +171,71 @@ func _blob(parent: Node3D, radius: float, height: float, scl: Vector3, at: Vecto
 	return mi
 
 
-func _forearm(parent: Node3D, wrist: Vector3, elbow: Vector3) -> void:
+func _tapered(parent: Node3D, a: Vector3, b: Vector3, ra: float, rb: float, mat: Material) -> MeshInstance3D:
+	var dir := b - a
+	var length := dir.length()
+	if length < 0.0001:
+		return null
+	dir /= length
+	var ref := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT
+	var x := dir.cross(ref).normalized()
+	var z := x.cross(dir).normalized()
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = rb
+	cm.bottom_radius = ra
+	cm.height = length
+	cm.radial_segments = 14
+	cm.rings = 2
+	cm.material = mat
+	mi.mesh = cm
+	mi.transform = Transform3D(Basis(x, dir, z), (a + b) * 0.5)
+	_no_shadow(mi)
+	parent.add_child(mi)
+	return mi
+
+
+## Fabric sleeve from the glove gauntlet to the elbow, with a rolled cuff and a subtle team band.
+func _sleeve(parent: Node3D, wrist: Vector3, elbow: Vector3) -> void:
 	var v := elbow - wrist
-	# padded glove gauntlet over the wrist
-	_limb(parent, wrist, wrist + v * 0.19, 0.078, _glove_mat)
-	# velcro wrist strap
-	_limb(parent, wrist + v * 0.035, wrist + v * 0.085, 0.088, _glove_pad)
-	# team colour cuff
-	_limb(parent, wrist + v * 0.15, wrist + v * 0.27, 0.094, _sleeve_main)
-	# heavy fabric sleeve to the elbow
-	_limb(parent, wrist + v * 0.22, elbow, 0.100, _sleeve_mat)
+	if v.length() < 0.02:
+		return
+	var dir := v.normalized()
+	# slightly overlapping the glove gauntlet so no seam opens at the wrist
+	var s0 := wrist - dir * 0.012
+	_tapered(parent, s0 + dir * 0.018, s0 + dir * 0.050, 0.043, 0.045, _glove_mat)
+	_tapered(parent, s0 + dir * 0.045, s0 + dir * 0.063, 0.0448, 0.0442, _sleeve_main)
+	_tapered(parent, s0 + dir * 0.060, elbow, 0.0435, 0.058, _sleeve_mat)
 
 
-func _hand_grip(parent: Node3D, side: float, offset: Vector3, elbow: Vector3) -> void:
-	var s := side
-	# palm block (flattened capsule) on the outside of the grip
-	_blob(parent, 0.031, 0.110, Vector3(0.70, 1.06, 0.98), offset + Vector3(0.054 * s, -0.006, 0.010), _glove_mat, Vector3(0.10, 0.0, 0.06 * s))
-	# padded back-of-hand panel
-	_blob(parent, 0.026, 0.080, Vector3(0.38, 1.0, 0.96), offset + Vector3(0.078 * s, -0.002, 0.002), _glove_pad, Vector3(0.08, 0.0, 0.06 * s))
-	# four fingers curling around the front of the grip
-	var rows := [0.024, 0.005, -0.014, -0.033]
-	var lens := [1.0, 1.0, 0.96, 0.86]
-	for i in 4:
-		var y: float = rows[i]
-		var k: float = lens[i]
-		var p0 := offset + Vector3(0.054 * s, y, 0.008)
-		var p1 := offset + Vector3(0.046 * s, y - 0.002, -0.026)
-		var p2 := offset + Vector3(0.012 * s, y - 0.004, -0.045 * k)
-		var p3 := offset + Vector3(-0.024 * s * k, y - 0.007, -0.031 * k)
-		_limb(parent, p0, p1, 0.027 * k, _glove_mat)
-		_limb(parent, p1, p2, 0.025 * k, _glove_mat)
-		_limb(parent, p2, p3, 0.022 * k, _glove_mat)
-	# thumb locking over the top of the grip
-	var t0 := offset + Vector3(0.038 * s, 0.036, 0.026)
-	var t1 := offset + Vector3(0.006 * s, 0.051, -0.006)
-	var t2 := offset + Vector3(-0.028 * s, 0.040, -0.024)
-	_limb(parent, t0, t1, 0.029, _glove_mat)
-	_limb(parent, t1, t2, 0.026, _glove_mat)
-	var wrist := offset + Vector3(0.060 * s, -0.056, 0.050)
-	_forearm(parent, wrist, elbow)
+## Riposte hand mesh in a baked pose. `anchor` is the grip point on the weapon in parent space,
+## `off` the object anchor in hand space (lifted straight from Riposte's HAND_FRAMES).
+func _riposte_hand(parent: Node3D, path: String, basis: Basis, off: Vector3, anchor: Vector3) -> Node3D:
+	var pivot := Node3D.new()
+	pivot.name = "Hand"
+	pivot.position = anchor - basis * off
+	pivot.quaternion = basis.get_rotation_quaternion()
+	parent.add_child(pivot)
+	var scene: PackedScene = load(path)
+	if scene:
+		var mesh_root: Node = scene.instantiate()
+		pivot.add_child(mesh_root)
+		var nodes: Array = []
+		if mesh_root is MeshInstance3D:
+			nodes.append(mesh_root)
+		for mi in mesh_root.find_children("*", "MeshInstance3D", true, false):
+			nodes.append(mi)
+		for mi in nodes:
+			var m: MeshInstance3D = mi
+			_no_shadow(m)
+			for si in m.mesh.get_surface_count():
+				m.set_surface_override_material(si, _hand_mat)
+	return pivot
 
 
-func _hand_support(parent: Node3D, elbow: Vector3) -> void:
-	# cupped palm under the handguard, long axis along the barrel
-	_blob(parent, 0.038, 0.136, Vector3(0.78, 1.0, 0.56), Vector3(-0.006, -0.048, 0.010), _glove_mat, Vector3(PI * 0.5, 0.0, 0.0))
-	# padded panel on the outer left edge of the hand
-	_blob(parent, 0.028, 0.104, Vector3(0.34, 1.0, 0.76), Vector3(-0.042, -0.041, 0.010), _glove_pad, Vector3(PI * 0.5, 0.0, 0.0))
-	# four fingers wrapping up the left side of the handguard
-	var zs := [-0.038, -0.016, 0.007, 0.029]
-	var lens := [1.0, 1.0, 0.96, 0.86]
-	for i in 4:
-		var z: float = zs[i]
-		var k: float = lens[i]
-		var p0 := Vector3(-0.012, -0.044, z)
-		var p1 := Vector3(-0.049, -0.008, z)
-		var p2 := Vector3(-0.046, 0.021, z + 0.002)
-		var p3 := Vector3(-0.020, 0.033, z + 0.003)
-		_limb(parent, p0, p1, 0.027 * k, _glove_mat)
-		_limb(parent, p1, p2, 0.025 * k, _glove_mat)
-		_limb(parent, p2, p3, 0.022 * k, _glove_mat)
-	# thumb braced on the right side
-	var t0 := Vector3(0.014, -0.050, 0.044)
-	var t1 := Vector3(0.041, -0.016, 0.050)
-	var t2 := Vector3(0.035, 0.016, 0.038)
-	_limb(parent, t0, t1, 0.028, _glove_mat)
-	_limb(parent, t1, t2, 0.025, _glove_mat)
-	var wrist := Vector3(-0.018, -0.060, 0.068)
-	_forearm(parent, wrist, elbow)
+func _hand_wrist_world(pivot: Node3D) -> Vector3:
+	# wrist centre in hand space (Riposte WRIST_OFF = 5.6 cm behind the palm)
+	return pivot.position + pivot.basis * Vector3(0.0, 0.003, 0.056)
 
 
 func _build_gun(w: Dictionary) -> void:
@@ -245,33 +252,45 @@ func _build_gun(w: Dictionary) -> void:
 	if mz:
 		muzzles[w.id] = mz
 
-	# --- right hand: bulky tactical glove wrapped around the grip ---
-	_hand_grip(holder, 1.0, Vector3.ZERO, Vector3(0.33, -0.42, 0.14))
+	# --- right hand: Riposte tactical glove on the grip ---
+	var pistol: bool = w.id == "pistol"
+	var r_basis: Basis = _hand_rp_basis if pistol else _hand_r_basis
+	var r_off: Vector3 = Vector3(0.012, -0.028, -0.018) if pistol else Vector3(0.008, -0.030, -0.015)
+	var r_path := "res://assets/models/riposte_ptrig_r.glb" if pistol else "res://assets/models/riposte_trigger_r.glb"
+	var r_pivot := _riposte_hand(holder, r_path, r_basis, r_off, Vector3.ZERO)
+	var r_elbow := Vector3(0.34, -0.42, 0.15)
+	_sleeve(holder, _hand_wrist_world(r_pivot), r_elbow)
 
 	# --- left arm: support hand (animated during reload) ---
-	var support := Vector3(-0.012, -0.022, 0.008)
-	var left_mode := "grip"
-	var left_elbow := Vector3(-0.33, -0.398, 0.132)
+	var anchor := Vector3(-0.006, -0.014, 0.002)
+	var l_basis: Basis = _hand_lp_basis
+	var l_off := Vector3(-0.004, -0.028, -0.028)
+	var l_path := "res://assets/models/riposte_psup_l.glb"
+	var l_elbow := Vector3(-0.33, -0.40, 0.13)
 	match w.id:
 		"ak47":
-			support = Vector3(0.0, 0.078, -0.165)
-			left_mode = "support"
-			left_elbow = Vector3(-0.33, -0.498, 0.305)
+			anchor = Vector3(0.0, 0.128, -0.185)
+			l_basis = _hand_l_basis
+			l_off = Vector3(0.0, -0.048, -0.012)
+			l_path = "res://assets/models/riposte_support_l.glb"
+			l_elbow = Vector3(-0.34, -0.40, 0.14)
 		"sniper":
-			support = Vector3(0.0, 0.024, -0.185)
-			left_mode = "support"
-			left_elbow = Vector3(-0.33, -0.444, 0.325)
+			anchor = Vector3(0.0, 0.070, -0.225)
+			l_basis = _hand_l_basis
+			l_off = Vector3(0.0, -0.048, -0.012)
+			l_path = "res://assets/models/riposte_support_l.glb"
+			l_elbow = Vector3(-0.34, -0.40, 0.14)
 	var left_support := Node3D.new()
 	left_support.name = "LeftSupport"
-	left_support.position = support
+	left_support.position = anchor
 	holder.add_child(left_support)
 	var left_hand := Node3D.new()
 	left_hand.name = "LeftHand"
 	left_support.add_child(left_hand)
-	if left_mode == "support":
-		_hand_support(left_hand, left_elbow)
-	else:
-		_hand_grip(left_hand, -1.0, Vector3(0.012, -0.020, 0.004), left_elbow)
+	# LeftSupport sits on the grip anchor; the hand pivot is relative to it, and the sleeve
+	# works in LeftSupport space so it follows the reload animation with the hand.
+	var l_pivot := _riposte_hand(left_hand, l_path, l_basis, l_off, Vector3.ZERO)
+	_sleeve(left_hand, _hand_wrist_world(l_pivot), l_elbow - anchor)
 
 func _build_flash() -> void:
 	flash_root = Node3D.new()
@@ -314,7 +333,7 @@ func _build_flash() -> void:
 func set_team(team: String) -> void:
 	var tc: Dictionary = WA.TEAM_COLORS.get(team, WA.TEAM_COLORS.ALPHA)
 	if _sleeve_main:
-		_sleeve_main.albedo_color = tc.main
+		_sleeve_main.albedo_color = tc.main.darkened(0.18)
 	if _sleeve_dark:
 		_sleeve_dark.albedo_color = tc.dark
 
@@ -335,6 +354,10 @@ func set_weapon(id: String, animate := true) -> void:
 	_oneshot = "draw" if animate else ""
 	anim.play("%s/%s" % [weapon, "draw" if animate else "idle"], 0.0)
 	anim.speed_scale = 1.0
+
+
+func ads_eased() -> float:
+	return ads_weight * ads_weight * (3.0 - 2.0 * ads_weight)
 
 
 func add_look(amount: Vector2) -> void:
@@ -415,15 +438,15 @@ func update(delta: float, speed: float, grounded: bool) -> void:
 	_weapon_index = WA.WEAPONS.find(w)
 
 	# --- aim-down-sights blend ---
-	var ads_rate := 11.0
+	var ads_rate := 7.0 if bool(w.scope) else 12.0
 	ads_weight = move_toward(ads_weight, 1.0 if ads_target else 0.0, delta * ads_rate)
-	var aw := ads_weight * ads_weight * (3.0 - 2.0 * ads_weight)
+	var aw := ads_eased()
 	var ads_pos: Vector3 = (w.ads_pos - w.hip_pos) * aw
 	var ads_rot: Vector3 = (w.ads_rot - w.hip_rot) * aw
 	ads_root.position = ads_pos
 	ads_root.rotation = ads_rot
-	# sniper scope replaces the viewmodel with the HUD scope overlay
-	ads_root.visible = not (ads_target and bool(w.scope))
+	# sniper: the rifle rises into the scope, then hides once the scope overlay has fully closed
+	ads_root.visible = not (bool(w.scope) and ads_target and ads_weight > 0.92)
 
 	# --- mouse sway ---
 	_sway_target = _sway_target.lerp(Vector2.ZERO, clampf(delta * 9.0, 0.0, 1.0))
