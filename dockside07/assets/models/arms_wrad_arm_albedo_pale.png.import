@@ -2,16 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://yjbv3i6ynp0u"
-path="res://.godot/imported/bot_alpha.png-025a0d1723c2e5fdbf5cdeb13a925fa2.ctex"
+uid="uid://inwk3hxb7hkc"
+path="res://.godot/imported/arms_wrad_arm_albedo_pale.png-e76d95df4444d190af08d9315a5bce8b.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "cdf67bacc8ac64b195b48a658514723b"
 }
 
 [deps]
 
-source_file="res://assets/textures/characters/bot_alpha.png"
-dest_files=["res://.godot/imported/bot_alpha.png-025a0d1723c2e5fdbf5cdeb13a925fa2.ctex"]
+source_file="res://assets/models/arms_wrad_arm_albedo_pale.png"
+dest_files=["res://.godot/imported/arms_wrad_arm_albedo_pale.png-e76d95df4444d190af08d9315a5bce8b.ctex"]
 
 [params]
 
@@ -24,7 +27,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

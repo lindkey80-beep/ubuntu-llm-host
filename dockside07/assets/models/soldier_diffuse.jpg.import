@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b6l3385kl76th"
-path="res://.godot/imported/bot_blocky_palette_emissive.png-f00c498a4c93560e20be54f204f6f453.ctex"
+uid="uid://3dunl0gikl3l"
+path="res://.godot/imported/soldier_diffuse.jpg-7d13e8c409837578e72bf99427b1eeb6.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "4ce0c8566459ee9b5ff3a854ad143be8"
+"md5": "07ec4fac3f29cb0e0893a2c3cd1e19bc"
 }
 
 [deps]
 
-source_file="res://assets/models/bot_blocky_palette_emissive.png"
-dest_files=["res://.godot/imported/bot_blocky_palette_emissive.png-f00c498a4c93560e20be54f204f6f453.ctex"]
+source_file="res://assets/models/soldier_diffuse.jpg"
+dest_files=["res://.godot/imported/soldier_diffuse.jpg-7d13e8c409837578e72bf99427b1eeb6.ctex"]
 
 [params]
 

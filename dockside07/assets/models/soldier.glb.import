@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bq2i157bkv1pe"
-path="res://.godot/imported/player.glb-ae1edf01baaba8d1685741a4f60c906f.scn"
+uid="uid://7vptl5jdto67"
+path="res://.godot/imported/soldier.glb-7a2b8a4ccdd94986a297a82d4d8ca919.scn"
 
 [deps]
 
-source_file="res://assets/models/player.glb"
-dest_files=["res://.godot/imported/player.glb-ae1edf01baaba8d1685741a4f60c906f.scn"]
+source_file="res://assets/models/soldier.glb"
+dest_files=["res://.godot/imported/soldier.glb-7a2b8a4ccdd94986a297a82d4d8ca919.scn"]
 
 [params]
 

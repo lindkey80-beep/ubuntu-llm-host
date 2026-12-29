@@ -1,6 +1,6 @@
 # DOCKSIDE // 07 — 1v1 Duel Arena (Godot 4.8)
 
-A compact, original 1v1 shooter arena built for weak hardware: bright coastal-industrial CQB, orange vs teal team identity, three lanes, two overlooks, a jump-friendly container route and a central "07" pylon acting as a landmark. Players and the enemy bot are animated low-poly operators (idle / walk / run / jump / fall / death) and fight with animated first-person weapons: a pistol, an AK-47 and an AWM sniper rifle.
+A compact, original 1v1 shooter arena built for weak hardware: bright coastal-industrial CQB, orange vs teal team identity, three lanes, two overlooks, a jump-friendly container route and a central "07" pylon acting as a landmark. Players and the enemy bot are animated realistic low-poly soldiers (idle / walk / jog / jump / death) and fight with animated first-person weapons: a pistol, an AK-47 and an AWM sniper rifle.
 
 ![Deploy overlay](docs/screenshots/00_deploy_overlay.webp)
 ![South spawn, first person](docs/screenshots/01_spawn_alpha_fp.webp)
@@ -137,9 +137,9 @@ scripts/beacon.gd           Rotating rooftop beacon
 tools/build_arena.gd        Procedural arena generator → arena_mesh.res + arena.tscn
 tools/build_viewmodel_anims.gd  Bakes assets/animations/*_anims.tres
 tools/gen_assets.py         Procedural texture / sign / decal generator
-assets/models/              CC0 character + weapon GLBs and licences
+assets/models/              CC0 soldier + weapon GLBs and licences
 assets/animations/          Baked viewmodel AnimationLibraries (.tres)
-assets/textures/characters/ Team-tinted 256×256 palette PNGs
+assets/sounds/              Tiny 22 kHz mono gun/reload WAVs (synthesised)
 docs/screenshots/           Captured from the running project
 docs/build_stats.json       Surface / triangle / collider counts from the last bake
 ```
@@ -159,7 +159,8 @@ godot --headless --path . --script res://tools/build_arena.gd
 ## Asset credits
 
 - **Textures & signage**: generated for this project by `tools/gen_assets.py` from CC0 ambientCG materials (Concrete042A, Concrete034, CorrugatedSteel009, MetalPlates006, Planks037A, etc.) and a CC0 Poly Haven sky, plus fully original drawn signs, decals and lettering. All sources are CC0; no attribution is required.
-- **Characters**: *8 Free Blocky Characters* by Vuena, CC0 1.0 (https://github.com/Vuena/free-low-poly-characters-cc0). GLBs plus licence files live in `assets/models/`; team palettes are recoloured copies of the 256×256 palette textures in `assets/textures/characters/`.
+- **Characters**: *Low-poly Soldier* from Mint's Free Animated 3D Characters, CC0 1.0 (https://github.com/mintdotgg/free-animated-3d-characters); `assets/models/soldier.glb`, licence in `assets/models/LICENSE-MINT-CC0.txt`. First-person hands/arms are procedural gloved meshes; *WRAD ARMS* CC0 1.0 licence noted in `assets/models/LICENSE-WRAD-CC0.txt`.
+- **Gun sounds**: procedurally synthesised in-project (tiny 22 kHz mono WAVs in `assets/sounds/`, CC0).
 - **Weapons**: *Ultimate Guns Pack* by Quaternius, CC0 1.0; pistol / AK-47 / AWM GLBs live in `assets/models/` with `LICENSE-QUATERNIUS-CC0.txt`.
 - **Fonts**: *Barlow Condensed* and *Rajdhani*, SIL Open Font License 1.1 (licences in `assets/fonts/`).
 - **Engine**: Godot Engine 4.8 (MIT).

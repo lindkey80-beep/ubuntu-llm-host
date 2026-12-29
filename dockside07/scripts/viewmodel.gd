@@ -40,6 +40,9 @@ var _grounded := true
 var _sleeve_main: StandardMaterial3D
 var _sleeve_dark: StandardMaterial3D
 var _skin_mat: StandardMaterial3D
+var _glove_mat: StandardMaterial3D
+var _glove_pad: StandardMaterial3D
+var _sleeve_mat: StandardMaterial3D
 var _flash_scale := 1.0
 var _weapon_index := 0
 
@@ -61,9 +64,11 @@ func setup() -> void:
 	_sleeve_main = _mat(WA.TEAM_COLORS.ALPHA.main, 0.88)
 	_sleeve_dark = _mat(WA.TEAM_COLORS.ALPHA.dark, 0.92)
 	_skin_mat = _mat(WA.SKIN.darkened(0.05), 0.86)
-	_sleeve_main.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_sleeve_dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_skin_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_glove_mat = _mat(Color("#1c1e23"), 0.9)
+	_glove_pad = _mat(Color("#363b44"), 0.85)
+	_sleeve_mat = _mat(Color("#22252a"), 0.94)
+	for m in [_sleeve_main, _sleeve_dark, _skin_mat, _glove_mat, _glove_pad, _sleeve_mat]:
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
 	for w in WA.WEAPONS:
 		_build_gun(w)
@@ -108,16 +113,36 @@ func _box(parent: Node3D, size: Vector3, at: Vector3, mat: Material, rot := Vect
 	return mi
 
 
-func _limb(parent: Node3D, a: Vector3, b: Vector3, thick: float, mat: Material) -> MeshInstance3D:
-	var dir := (b - a).normalized()
-	var up := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.96 else Vector3.RIGHT
-	var length := a.distance_to(b)
+func _capsule(parent: Node3D, radius: float, height: float, at: Vector3, mat: Material, rot := Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(thick, thick, length)
-	bm.material = mat
-	mi.mesh = bm
-	mi.transform = Transform3D(Basis.looking_at(dir, up), (a + b) * 0.5)
+	var cm := CapsuleMesh.new()
+	cm.radius = radius
+	cm.height = maxf(height, radius * 2.0 + 0.002)
+	cm.radial_segments = 10
+	cm.rings = 3
+	cm.material = mat
+	mi.mesh = cm
+	mi.position = at
+	mi.rotation = rot
+	_no_shadow(mi)
+	parent.add_child(mi)
+	return mi
+
+
+func _limb(parent: Node3D, a: Vector3, b: Vector3, thickness: float, mat: Material) -> MeshInstance3D:
+	var dir := (b - a).normalized()
+	var ref := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT
+	var x := dir.cross(ref).normalized()
+	var z := x.cross(dir).normalized()
+	var mi := MeshInstance3D.new()
+	var cm := CapsuleMesh.new()
+	cm.radius = thickness * 0.5
+	cm.height = a.distance_to(b) + thickness
+	cm.radial_segments = 10
+	cm.rings = 3
+	cm.material = mat
+	mi.mesh = cm
+	mi.transform = Transform3D(Basis(x, dir, z), (a + b) * 0.5)
 	_no_shadow(mi)
 	parent.add_child(mi)
 	return mi
@@ -137,29 +162,28 @@ func _build_gun(w: Dictionary) -> void:
 	if mz:
 		muzzles[w.id] = mz
 
-	# --- right arm: compact blocky hand on the grip, forearm diving off-screen ---
-	_box(holder, Vector3(0.050, 0.068, 0.084), Vector3(0.006, -0.020, 0.012), _skin_mat, Vector3(0.10, 0.0, 0.12))
-	_box(holder, Vector3(0.028, 0.052, 0.048), Vector3(-0.022, -0.008, -0.002), _skin_mat, Vector3(0.05, 0.0, 0.22))
-	var wrist := Vector3(0.024, -0.050, 0.048)
-	var elbow := Vector3(0.245, -0.500, 0.360)
-	_limb(holder, wrist, elbow, 0.062, _sleeve_dark)
-	var cuff_pos := wrist.lerp(elbow, 0.13)
-	var cuff := _box(holder, Vector3(0.072, 0.072, 0.046), cuff_pos, _sleeve_main)
-	cuff.transform = Transform3D(Basis.looking_at((elbow - wrist).normalized(), Vector3.UP), cuff_pos)
+	# --- right arm: tactical glove wrapped around the grip + sleeved forearm ---
+	_capsule(holder, 0.029, 0.086, Vector3(0.004, -0.016, 0.012), _glove_mat, Vector3(0.12, 0.0, 0.06))
+	for i in 4:
+		_capsule(holder, 0.0095, 0.060, Vector3(-0.004, 0.010 - i * 0.0185, -0.024), _glove_mat, Vector3(0.0, 0.0, PI * 0.5))
+	_capsule(holder, 0.0105, 0.052, Vector3(-0.030, -0.004, 0.002), _glove_mat, Vector3(0.25, 0.0, 0.55))
+	_box(holder, Vector3(0.052, 0.022, 0.026), Vector3(0.008, -0.050, -0.026), _glove_pad, Vector3(0.10, 0.0, 0.05))
+	var wrist := Vector3(0.026, -0.052, 0.052)
+	var elbow := Vector3(0.250, -0.520, 0.370)
+	_limb(holder, wrist, wrist.lerp(elbow, 0.20), 0.068, _glove_mat)
+	_limb(holder, wrist.lerp(elbow, 0.10), wrist.lerp(elbow, 0.22), 0.078, _sleeve_main)
+	_limb(holder, wrist.lerp(elbow, 0.14), elbow, 0.076, _sleeve_mat)
 
-	# --- left arm: blocky hand on the support point, animated during reload ---
-	var support := Vector3(-0.034, -0.040, 0.018)
-	var left_hand_size := Vector3(0.044, 0.060, 0.068)
-	var left_elbow := Vector3(-0.240, -0.460, 0.300)
+	# --- left arm: gloved support hand, animated during reload ---
+	var support := Vector3(-0.030, -0.036, 0.020)
+	var left_elbow := Vector3(-0.240, -0.470, 0.310)
 	match w.id:
 		"ak47":
-			support = Vector3(0.0, 0.060, -0.175)
-			left_hand_size = Vector3(0.056, 0.050, 0.104)
-			left_elbow = Vector3(-0.270, -0.500, 0.360)
+			support = Vector3(0.0, 0.078, -0.170)
+			left_elbow = Vector3(-0.270, -0.510, 0.360)
 		"sniper":
-			support = Vector3(0.0, 0.004, -0.185)
-			left_hand_size = Vector3(0.056, 0.050, 0.110)
-			left_elbow = Vector3(-0.260, -0.500, 0.340)
+			support = Vector3(0.0, 0.018, -0.185)
+			left_elbow = Vector3(-0.260, -0.510, 0.340)
 	var left_support := Node3D.new()
 	left_support.name = "LeftSupport"
 	left_support.position = support
@@ -167,13 +191,16 @@ func _build_gun(w: Dictionary) -> void:
 	var left_hand := Node3D.new()
 	left_hand.name = "LeftHand"
 	left_support.add_child(left_hand)
-	_box(left_hand, left_hand_size, Vector3(0.0, -0.018, 0.004), _skin_mat, Vector3(0.05, 0.0, 0.10 if w.id != "pistol" else 0.30))
+	_capsule(left_hand, 0.028, 0.084, Vector3(0.0, -0.016, 0.002), _glove_mat, Vector3(0.05, 0.0, 0.08))
+	for i in 4:
+		_capsule(left_hand, 0.0095, 0.058, Vector3(0.016, -0.016, -0.036 + i * 0.024), _glove_mat, Vector3(0.0, 0.0, PI * 0.5))
+	_capsule(left_hand, 0.0105, 0.050, Vector3(-0.026, 0.018, 0.012), _glove_mat, Vector3(0.2, 0.0, -0.45))
+	_box(left_hand, Vector3(0.032, 0.022, 0.056), Vector3(-0.018, -0.038, 0.002), _glove_pad, Vector3(0.0, 0.0, 0.15))
 	var lwrist := Vector3(0.0, -0.030, 0.032)
 	var lelbow := left_elbow - support
-	_limb(left_hand, lwrist, lelbow, 0.060, _sleeve_dark)
-	var lcuff_pos := lwrist.lerp(lelbow, 0.12)
-	var lcuff := _box(left_hand, Vector3(0.070, 0.070, 0.044), lcuff_pos, _sleeve_main)
-	lcuff.transform = Transform3D(Basis.looking_at((lelbow - lwrist).normalized(), Vector3.UP), lcuff_pos)
+	_limb(left_hand, lwrist, lwrist.lerp(lelbow, 0.20), 0.068, _glove_mat)
+	_limb(left_hand, lwrist.lerp(lelbow, 0.10), lwrist.lerp(lelbow, 0.22), 0.078, _sleeve_main)
+	_limb(left_hand, lwrist.lerp(lelbow, 0.14), lelbow, 0.076, _sleeve_mat)
 
 
 func _build_flash() -> void:

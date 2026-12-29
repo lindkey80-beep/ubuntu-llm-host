@@ -10,6 +10,10 @@ var bot: CharacterBody3D
 var bot_model: Node3D
 var bot_flash: Node3D
 var viewmodel: Node3D
+var _sfx_streams: Dictionary = {}
+var _sfx_players: Array[AudioStreamPlayer] = []
+var _sfx_next := 0
+var _shot_played := false
 var weapon := 0  # 0 pistol, 1 AK-47, 2 AWM sniper
 var scoped := false
 var base_fov := 80.0
@@ -45,6 +49,16 @@ func setup(m: Node) -> void:
 	main.cam.add_child(viewmodel)
 	viewmodel.setup()
 	viewmodel.set_team(main.team)
+	for n in ["pistol_fire", "ak47_fire", "sniper_fire", "reload", "empty"]:
+		var path := "res://assets/sounds/%s.wav" % n
+		if ResourceLoader.exists(path):
+			_sfx_streams[n] = load(path)
+	for i in 8:
+		var pl := AudioStreamPlayer.new()
+		pl.name = "Sfx%d" % i
+		pl.volume_db = -4.0
+		add_child(pl)
+		_sfx_players.append(pl)
 	# --- animated bot ---
 	bot = CharacterBody3D.new()
 	bot.name = "Bot"
@@ -141,12 +155,24 @@ func weapon_id() -> String:
 	return _w().id
 
 
+func _sfx(n: String, pitch := 1.0) -> void:
+	if not _sfx_streams.has(n) or _sfx_players.is_empty():
+		return
+	var pl := _sfx_players[_sfx_next]
+	_sfx_next = (_sfx_next + 1) % _sfx_players.size()
+	pl.stream = _sfx_streams[n]
+	pl.pitch_scale = pitch
+	pl.volume_db = -3.0 if n.ends_with("_fire") else -6.0
+	pl.play()
+
+
 func reload() -> void:
 	if _draw > 0.0 or _reload > 0.0:
 		return
 	if ammo[weapon] < int(_w().mag) and reserve[weapon] > 0:
 		_reload = float(_w().reload)
 		scoped = false
+		_sfx("reload")
 		viewmodel.play_reload()
 
 
@@ -285,6 +311,7 @@ func _update_bot(delta: float) -> void:
 	if _seen > [0.9, 0.55, 0.3][level] and _bot_cool <= 0.0:
 		_bot_cool = [0.7, 0.5, 0.32][level]
 		_bot_flash_t = 0.06
+		_sfx("ak47_fire", 0.9)
 		if bot_flash:
 			bot_flash.rotation.z = randf() * TAU
 		var chance: float = [0.25, 0.4, 0.6][level] * clampf(14.0 / maxf(to.length(), 1.0), 0.35, 1.0)
@@ -299,10 +326,15 @@ func _update_bot(delta: float) -> void:
 
 func _shoot() -> void:
 	if ammo[weapon] <= 0:
+		_sfx("empty")
 		reload()
 		return
 	var w := _w()
 	ammo[weapon] -= 1
+	match str(w.id):
+		"pistol": _sfx("pistol_fire", randf_range(0.96, 1.04))
+		"ak47": _sfx("ak47_fire", randf_range(0.95, 1.03))
+		"sniper": _sfx("sniper_fire", randf_range(0.97, 1.02))
 	_cool = float(w.interval)
 	viewmodel.play_fire()
 	viewmodel.kick(float(w.kick))

@@ -1,17 +1,19 @@
 extends Node3D
-## Animated low-poly operator/bot model built from a CC0 Vuena GLB.
+## Animated realistic soldier model built from the CC0 Mint "Low-poly Soldier".
 ##
-## Handles the team-coloured palette override, loop modes for the embedded
-## clips (idle / walk / run / jump / fall / death) and a weapon attached to the
-## right-hand bone.  While a weapon is held, a small analytic IK layer overrides
-## the right arm so the character presents the gun forward instead of letting
-## it dangle from the idle arm pose.
+## Handles the team tint + chest patch, the embedded clips
+## (idle-a / walk / jog / jump-2), death tip-over and a weapon attached to the
+## right-hand bone.  While a weapon is held, a two-bone IK layer poses the
+## right arm so the soldier presents the gun forward.
 
 const WA = preload("res://scripts/weapon_assets.gd")
 
-const LOOPING := ["idle", "walk", "run"]
-const ONE_SHOT := ["jump", "fall", "death"]
-const STATE_BLEND := 0.18
+const STATE_MAP := {
+	"idle": "idle-a", "walk": "walk", "run": "jog",
+	"jump": "jump-2", "fall": "jump-2", "dead": "idle-a",
+}
+const LOOPING := ["idle-a", "walk", "jog"]
+const STATE_BLEND := 0.16
 
 var kind := "player"
 var team := "ALPHA"
@@ -26,29 +28,32 @@ var _hand: BoneAttachment3D
 var _weapon_id := ""
 var _weapon_rig: Node3D
 var _muzzle: Node3D
+var _patch: MeshInstance3D
+var _patch_mat: StandardMaterial3D
+var _death_tween: Tween
 
-# Cached bone indices + arm segment lengths for the carry IK.
 var _i_hips := -1
 var _i_arm := -1
 var _i_fore := -1
 var _i_hand := -1
-var _l1 := 0.221
-var _l2 := 0.139
+var _l1 := 0.28
+var _l2 := 0.15
+var _rest_dir_arm := Vector3(0, -1, 0)
+var _rest_dir_fore := Vector3(0, -1, 0)
 
-# Right arm target in Hips space (grip space): wrist position, hand forward
-# direction and elbow pole, all relative to the character's facing (+Z forward).
-const CARRY_WRIST := Vector3(-0.20, 0.36, 0.195)
-const CARRY_HAND_DIR := Vector3(0.16, 0.08, 1.0)
+# Right arm target in Hips space (soldier faces +Z forward).
+const CARRY_WRIST := Vector3(-0.16, 0.19, 0.24)
+const CARRY_HAND_DIR := Vector3(0.12, 0.08, 1.0)
 const CARRY_POLE := Vector3(-0.55, -0.65, -0.45)
-const CARRY_BARREL := Vector3(0.11, 0.02, 1.0)
-const GRIP_IN_PALM := 0.05
+const CARRY_BARREL := Vector3(0.10, 0.02, 1.0)
+const GRIP_IN_PALM := 0.055
 
 
 func setup(model_kind: String, model_team: String) -> void:
 	kind = model_kind
 	team = model_team
 	process_priority = 100
-	model = load("res://assets/models/%s.glb" % kind).instantiate()
+	model = load("res://assets/models/soldier.glb").instantiate()
 	add_child(model)
 	var skels := model.find_children("*", "Skeleton3D", true, false)
 	if not skels.is_empty():
@@ -64,47 +69,67 @@ func setup(model_kind: String, model_team: String) -> void:
 	for ap in model.find_children("*", "AnimationPlayer", true, false):
 		anim = ap
 	if skeleton:
-		_i_hips = skeleton.find_bone("mixamorig_Hips")
-		_i_arm = skeleton.find_bone("mixamorig_RightArm")
-		_i_fore = skeleton.find_bone("mixamorig_RightForeArm")
-		_i_hand = skeleton.find_bone("mixamorig_RightHand")
+		_i_hips = skeleton.find_bone("Hips")
+		_i_arm = skeleton.find_bone("RightUpperArm")
+		_i_fore = skeleton.find_bone("RightLowerArm")
+		_i_hand = skeleton.find_bone("RightHand")
 		if _i_fore >= 0 and _i_arm >= 0:
-			_l1 = skeleton.get_bone_rest(_i_fore).origin.length()
+			_rest_dir_arm = skeleton.get_bone_rest(_i_fore).origin
+			_l1 = _rest_dir_arm.length()
+			_rest_dir_arm = _rest_dir_arm.normalized()
 		if _i_hand >= 0 and _i_fore >= 0:
-			_l2 = skeleton.get_bone_rest(_i_hand).origin.length()
+			_rest_dir_fore = skeleton.get_bone_rest(_i_hand).origin
+			_l2 = _rest_dir_fore.length()
+			_rest_dir_fore = _rest_dir_fore.normalized()
+		_build_patch()
 	if anim:
 		for clip in LOOPING:
 			if anim.has_animation(clip):
 				anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
-		for clip in ONE_SHOT:
-			if anim.has_animation(clip):
-				anim.get_animation(clip).loop_mode = Animation.LOOP_NONE
-		if anim.has_animation("idle"):
-			anim.play("idle")
+		if anim.has_animation("jump-2"):
+			anim.get_animation("jump-2").loop_mode = Animation.LOOP_NONE
+		if anim.has_animation("idle-a"):
+			anim.play("idle-a")
 			_state = "idle"
 	apply_team()
 
 
+func _build_patch() -> void:
+	if skeleton == null:
+		return
+	var i_chest := skeleton.find_bone("Chest")
+	if i_chest < 0:
+		return
+	var mount := BoneAttachment3D.new()
+	mount.name = "PatchMount"
+	mount.bone_name = "Chest"
+	skeleton.add_child(mount)
+	_patch = MeshInstance3D.new()
+	_patch.name = "TeamPatch"
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.15, 0.10, 0.022)
+	_patch.mesh = bm
+	_patch.position = Vector3(0.0, 0.045, 0.155)
+	_patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_patch_mat = StandardMaterial3D.new()
+	_patch_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.material = _patch_mat
+	mount.add_child(_patch)
+
+
 func apply_team() -> void:
-	if _base_mat == null or body == null:
-		return
-	var path := "res://assets/textures/characters/%s_%s.png" % [kind, team.to_lower()]
-	if not ResourceLoader.exists(path):
-		return
-	var tex: Texture2D = load(path)
-	var mat: StandardMaterial3D = _base_mat.duplicate()
-	mat.albedo_texture = tex
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	# The source palette doubles as an emissive map; on the team palette that
-	# would keep glowing the original cyan/orange cells, so switch it off and
-	# let the arena lighting shade the flat colours naturally.
-	mat.emission_enabled = false
-	mat.roughness = 0.82
-	mat.metallic = 0.0
-	# The arena sun is very bright; scale the flat palette down so team colours
-	# and the robot's whites are not blown out.
-	mat.albedo_color = Color(0.56, 0.56, 0.57)
-	body.set_surface_override_material(0, mat)
+	var tc: Dictionary = WA.TEAM_COLORS.get(team, WA.TEAM_COLORS.ALPHA)
+	if _base_mat != null and body != null:
+		var mat: StandardMaterial3D = _base_mat.duplicate()
+		# warm / cool tint to distinguish the two teams on the camo uniform
+		mat.albedo_color = Color(1.0, 0.87, 0.78) if team == "ALPHA" else Color(0.76, 0.94, 1.0)
+		mat.roughness = 0.9
+		body.set_surface_override_material(0, mat)
+	if _patch_mat:
+		_patch_mat.albedo_color = tc.main
+		_patch_mat.emission_enabled = true
+		_patch_mat.emission = tc.main
+		_patch_mat.emission_energy_multiplier = 0.35
 
 
 func set_team(t: String) -> void:
@@ -115,12 +140,18 @@ func set_team(t: String) -> void:
 func set_state(state: String) -> void:
 	if anim == null or state == _state:
 		return
-	if _dead and state != "death":
+	if _dead and state != "dead":
 		return
-	if not anim.has_animation(state):
+	var clip: String = STATE_MAP.get(state, state)
+	if not anim.has_animation(clip):
 		return
 	_state = state
-	anim.play(state, STATE_BLEND)
+	if state == "jump" or state == "fall":
+		# one-shot hop pose; hold the last frame while airborne
+		anim.play(clip, STATE_BLEND)
+		anim.seek(0.25, true)
+	else:
+		anim.play(clip, STATE_BLEND)
 
 
 func update_locomotion(speed: float, grounded: bool, vy: float) -> void:
@@ -137,22 +168,29 @@ func update_locomotion(speed: float, grounded: bool, vy: float) -> void:
 
 
 func play_death() -> void:
-	if anim == null:
-		return
 	_dead = true
-	_state = "death"
-	anim.play("death", 0.08)
+	_state = "dead"
+	if anim:
+		anim.stop()
+	if _death_tween and _death_tween.is_valid():
+		_death_tween.kill()
+	_death_tween = create_tween().set_parallel(true)
+	_death_tween.tween_property(model, "rotation:x", -PI * 0.5, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_death_tween.tween_property(model, "position:y", 0.12, 0.42)
 
 
 func revive() -> void:
 	_dead = false
 	_state = ""
-	if anim and anim.has_animation("idle"):
-		anim.play("idle", 0.1)
+	if _death_tween and _death_tween.is_valid():
+		_death_tween.kill()
+	model.rotation.x = 0.0
+	model.position = Vector3.ZERO
+	if anim and anim.has_animation("idle-a"):
+		anim.play("idle-a", 0.1)
 		_state = "idle"
 
 
-## Attaches (or swaps) a weapon model into the right hand.
 func attach_weapon(id: String) -> void:
 	if skeleton == null:
 		return
@@ -163,13 +201,13 @@ func attach_weapon(id: String) -> void:
 	if _hand == null:
 		_hand = BoneAttachment3D.new()
 		_hand.name = "HandMount"
-		_hand.bone_name = "mixamorig_RightHand"
+		_hand.bone_name = "RightHand"
 		skeleton.add_child(_hand)
 	var w := WA.def(id)
 	_weapon_rig = Node3D.new()
 	_weapon_rig.name = "WeaponRig"
 	_hand.add_child(_weapon_rig)
-	var holder := WA.build_model(w, 0.78 if kind == "bot" else -1.0)
+	var holder := WA.build_model(w, 0.82 if kind == "bot" else -1.0)
 	_weapon_rig.add_child(holder)
 	_muzzle = holder.get_node_or_null("Muzzle")
 
@@ -200,31 +238,13 @@ func _process(_delta: float) -> void:
 	_update_carry_pose()
 
 
-func _basis_from_y(y_axis: Vector3, ref: Vector3) -> Basis:
-	var y := y_axis.normalized()
-	var r := ref
-	if absf(y.dot(r)) > 0.95:
-		r = Vector3(0.0, 0.0, 1.0)
-	var x := y.cross(r).normalized()
-	var z := x.cross(y).normalized()
-	return Basis(x, y, z)
-
-
-## Analytic two-bone IK for the right arm so the character presents the weapon
-## forward.  The hand's global basis is driven directly, and the weapon mount
-## offset is derived from the desired barrel direction in skeleton space.
 func _update_carry_pose() -> void:
 	var hips := skeleton.get_bone_global_pose(_i_hips)
-	var s_global := skeleton.get_bone_global_pose(_i_arm)
-	var shoulder := s_global.origin
-
-	# target wrist and grip in skeleton space
+	var shoulder := skeleton.get_bone_global_pose(_i_arm).origin
 	var wrist_t := hips.origin + CARRY_WRIST
 	var hand_dir := CARRY_HAND_DIR.normalized()
-	var hand_basis := _basis_from_y(hand_dir, Vector3.UP)
 	var grip_pos := wrist_t + hand_dir * GRIP_IN_PALM
 
-	# clamp reach
 	var reach := wrist_t - shoulder
 	var dist := reach.length()
 	var max_reach := _l1 + _l2 - 0.002
@@ -243,19 +263,14 @@ func _update_carry_pose() -> void:
 	pole = pole.normalized()
 	var elbow := shoulder + dir * a + pole * h
 
-	# upper arm
 	var upper_y := (elbow - shoulder).normalized()
-	var upper_b := _basis_from_y(upper_y, Vector3.BACK)
-	skeleton.set_bone_global_pose(_i_arm, Transform3D(upper_b, shoulder))
-	# forearm (origin follows the upper arm; recompute for accuracy)
+	skeleton.set_bone_global_pose(_i_arm, Transform3D(Basis(Quaternion(_rest_dir_arm, upper_y)), shoulder))
 	var fore_origin := skeleton.get_bone_global_pose(_i_fore).origin
 	var fore_y := (wrist_t - fore_origin).normalized()
-	var fore_b := _basis_from_y(fore_y, Vector3.BACK)
-	skeleton.set_bone_global_pose(_i_fore, Transform3D(fore_b, fore_origin))
-	# hand
+	skeleton.set_bone_global_pose(_i_fore, Transform3D(Basis(Quaternion(_rest_dir_fore, fore_y)), fore_origin))
+	var hand_basis := Basis(Quaternion(Vector3(0.0, -1.0, 0.0), hand_dir))
 	skeleton.set_bone_global_pose(_i_hand, Transform3D(hand_basis, wrist_t))
 
-	# weapon holder transform in skeleton space: barrel along +Z, up +Y
 	var barrel := CARRY_BARREL.normalized()
 	var gz := -barrel
 	var gy := Vector3.UP

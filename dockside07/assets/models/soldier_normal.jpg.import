@@ -2,16 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bx41e47321ea4"
-path="res://.godot/imported/player_alpha.png-17df1c8e0e50569da2680e8472a3e482.ctex"
+uid="uid://cu85rx2vak05f"
+path="res://.godot/imported/soldier_normal.jpg-8ac6a771882587916fc5d85e5ae4761c.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "e495b377fa6d05d77000a5118e3bffa9"
 }
 
 [deps]
 
-source_file="res://assets/textures/characters/player_alpha.png"
-dest_files=["res://.godot/imported/player_alpha.png-17df1c8e0e50569da2680e8472a3e482.ctex"]
+source_file="res://assets/models/soldier_normal.jpg"
+dest_files=["res://.godot/imported/soldier_normal.jpg-8ac6a771882587916fc5d85e5ae4761c.ctex"]
 
 [params]
 
@@ -24,7 +27,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5
