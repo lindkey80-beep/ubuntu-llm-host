@@ -48,7 +48,7 @@ The HUD is custom-drawn in a single `Control` (`scripts/hud.gd`, zero child node
 | 2 | AK-47 | 30 / 90 | Auto, 0.105 s | Strong recoil climb, 52° ADS zoom |
 | 3 | AWM sniper | 5 / 25 | Bolt-action, 1.15 s | 70 body / 150 head damage, 18° scope |
 
-Each weapon has baked keyframed `.tres` animations (`idle`, `walk`, `sprint`, `fire`, `reload`, `draw`) from `tools/build_viewmodel_anims.gd`, played on a layered viewmodel rig (mouse sway, ADS blend, spring recoil, muzzle flash, blocky animated arms). The enemy bot uses the animated robot model with a team-tinted palette and an IK-driven AK-47 carry pose.
+Each weapon has baked keyframed `.tres` animations (`idle`, `walk`, `sprint`, `fire`, `reload`, `draw`) from `tools/build_viewmodel_anims.gd`, played on a layered viewmodel rig (mouse sway, ADS blend, spring recoil, muzzle flash, gloved procedural arms). The enemy bot uses the animated realistic soldier with a team tint, chest patch and an IK-driven AK-47 carry pose; gunfire and reloads use tiny synthesised WAVs.
 
 ## Mobile / touch controls
 
