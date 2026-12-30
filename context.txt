@@ -21,7 +21,7 @@ REPOSITORY LAYOUT
   - `scripts/weapon_assets.gd` — shared weapon table (`WEAPONS`: M9 / AK-47 / L96A1 names, gameplay stats, reload + empty-reload timings matching the baked clips, native lengths), Riposte third-person `.res` loader (`build_model`) with Muzzle marker. Used by viewmodel, third-person player and bots.
   - `scripts/character_model.gd` — third-person/bot soldier model, team palette, weapon attachment and arm IK.
   - `scripts/hud.gd` — single-Control custom-drawn HUD (plaque, compass, perf, weapon/ammo, reticle, touch UI, scope reticle/readouts). `_draw_scope()` draws only the reticle/readouts; the lens/housing/vignette/aberration is in `viewmodel.gd`'s scope shader.
-  - `scripts/settings.gd`, `scripts/beacon.gd` — settings persistence, rooftop beacon animation.
+  - `scripts/settings.gd`, `scripts/beacon.gd` — settings persistence (incl. ADS mode Hold/Toggle), rooftop beacon animation.
   - `scenes/main.tscn`, `scenes/arena.tscn` — playable scene and generated arena scene.
   - `assets/models/` — Riposte-baked first-person viewmodel scenes `riposte_vm_{pistol,ak47,sniper}.res` (Skeleton3D + skinned hands/guns, embedded materials/textures) and third-person weapon scenes `riposte_w_{pistol,ak47,sniper}.res` (M9, AK-47, L96A1); Mint CC0 `soldier.glb`; legacy Quaternius weapon GLBs / older hand reference GLBs (unused at runtime); licences incl. `LICENSE-RIPOSTE-MIT.txt`.
   - `assets/animations/riposte_{pistol,ak47,sniper}_anims.res` — baked AnimationLibraries per weapon slot: `idle`, `walk`, `sprint`, `ads_idle`, `reload`, `reload_empty`, `fire`, `ads_fire`, `draw`, `inspect` (+ `bolt`, `bolt_cycle` for sniper); `{pistol,ak47,sniper}_anims.tres` are legacy.
@@ -31,7 +31,7 @@ REPOSITORY LAYOUT
   - `tools/gen_assets.py` — optional procedural texture/sign/decal generator (reads CC0 source caches).
   - `tools/_q.gd`, `tools/_inspect_gun.gd` — QA capture / weapon bounds helper scripts.
   - `docs/build_stats.json` — last arena bake stats. Project screenshots were removed from the project/archive at user request.
-- Root archives: `DOCKSIDE07_v5.zip`, `DOCKSIDE07_v6.tar.xz`, `DOCKSIDE07_v7.tar.xz` (full game-only runtime files, max xz compression), plus incremental update archives such as `DOCKSIDE07_v8_patch.tar.xz` (only new/updated files since the previous archive; extract over an existing `dockside07/` folder).
+- Root archives: `DOCKSIDE07_v5.zip` (legacy full archive) and `DOCKSIDE07_v9_patch.tar.xz` (incremental patch: only new/updated files since v8; extract over an existing `dockside07/` folder). Older `.xz` archives were removed from the repo.
 - `.github/workflows/` — CI/host workflow files (unrelated to game runtime).
 
 WHERE THE VISUAL/WEAPON WORK LIVES
@@ -49,7 +49,7 @@ WHERE THE VISUAL/WEAPON WORK LIVES
 
 CONTROLS / GAMEPLAY QUICK REFERENCE
 -----------------------------------
-Mouse look, WASD move, Shift sprint, Space jump, LMB fire, RMB ADS/scope (sniper toggles scope), 1/2/3 or Q/wheel weapons, G reload, V FP/TP, Tab free-cam, R respawn, T swap side, H/F1 toggle HUD. Touch UI auto-detects mobile. Weapon slots: M9 15/60 semi, AK-47 30/90 auto, L96A1 5/25 bolt-action scoped.
+Mouse look, WASD move, Shift sprint, Space jump, LMB fire, RMB ADS/scope (Hold by default; Settings → ADS mode switches Hold / Toggle), 1/2/3 or Q/wheel weapons, G reload, V FP/TP, Tab free-cam, R respawn, T swap side, H/F1 toggle HUD. Touch UI auto-detects mobile. Weapon slots: M9 15/60 semi, AK-47 30/90 auto, L96A1 5/25 bolt-action scoped.
 
 LICENSING / ATTRIBUTION
 -----------------------

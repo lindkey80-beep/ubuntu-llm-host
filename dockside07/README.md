@@ -24,7 +24,7 @@ Click the window to capture the mouse. Press **Esc** to release it.
 | `Shift` | Sprint (7.7 m/s vs 5.6 m/s) |
 | `Space` | Jump (≈1.25 m feet height) / rise in free-cam |
 | Left mouse | Fire (semi-auto pistol/sniper, full-auto AK-47) |
-| Right mouse | Aim down sights / toggle sniper scope |
+| Right mouse | Aim down sights / scope (Hold by default; switch Hold / Toggle in Settings) |
 | `1` `2` `3` / `Q` / wheel | Select pistol / AK-47 / AWM sniper / cycle weapons |
 | `G` | Reload current weapon |
 | `V` | Toggle first-person ↔ third-person operator view |
@@ -34,7 +34,7 @@ Click the window to capture the mouse. Press **Esc** to release it.
 | `H` or `F1` | Hide / show HUD |
 | In free-cam | `Space` up, `Ctrl`/`C` down, `Shift` boost |
 
-The HUD is custom-drawn in a single `Control` (`scripts/hud.gd`, zero child nodes): team/objective plaque, compass, perf badge (FPS, draw calls, primitives), weapon/ammo/score panel, key-hint strip, reticle and live operator telemetry (position, speed, grounded state). The sniper's right-click scope uses an optical shader overlay (iris mask, machined ocular housing, barrel distortion, edge softness, radial chromatic aberration, glass vignette and breathing/recoil drift) under a full duplex/mil-dot reticle and a zoomed FOV. Aim assist is configurable in Settings: Off / Mild / Normal / Strong, Sticky + Snap / Sticky / Snap, target Auto / Body / Head, range Close / Medium / Far / Long, and an ADS-only toggle.
+The HUD is custom-drawn in a single `Control` (`scripts/hud.gd`, zero child nodes): team/objective plaque, compass, perf badge (FPS, draw calls, primitives), weapon/ammo/score panel, key-hint strip, reticle and live operator telemetry (position, speed, grounded state). The sniper's right-click scope uses an optical shader overlay (iris mask, machined ocular housing, barrel distortion, edge softness, radial chromatic aberration, glass vignette and breathing/recoil drift) under a full duplex/mil-dot reticle and a zoomed FOV. Aim assist is configurable in Settings: Off / Mild / Normal / Strong, Sticky + Snap / Sticky / Snap, target Auto / Body / Head, range Close / Medium / Far / Long, and an ADS-only toggle. **ADS mode** switches right-mouse aiming between **Hold** (default) and **Toggle**.
 
 ### Weapons
 
@@ -44,7 +44,7 @@ The HUD is custom-drawn in a single `Control` (`scripts/hud.gd`, zero child node
 | 2 | AK-47 | 30 / 90 | Auto, 0.105 s | Strong recoil climb, 52° ADS zoom; 2.25 s / 2.7 s empty reload |
 | 3 | L96A1 sniper | 5 / 25 | Bolt-action, 1.15 s | 70 body / 150 head damage, 18° scope; 2.7 s / 3.07 s empty reload |
 
-First-person weapons, gloved hands, rig/IK and every animation clip (idle, walk, sprint, ADS, fire, reload, empty reload, bolt cycle, draw) are Riposte: Frontline's real procedural models and choreography, baked into `Skeleton3D` scenes (`assets/models/riposte_vm_*.res`) and animation libraries (`assets/animations/riposte_*_anims.res`, built by `tools/build_riposte_viewmodel.gd`). They render in a dedicated transparent `SubViewport` camera-space layer with Riposte's own FOV blend (58° → 44°), lighting, additive muzzle flash and full-screen optical scope shader. Third-person players, bots and the enemy bot use the baked Riposte M9 / AK-47 / L96A1 models (`assets/models/riposte_w_*.res`); the soldier remains the animated realistic Mint model with team tint, chest patch and an IK-driven carry pose. Gunfire and reloads use tiny synthesised WAVs.
+First-person weapons, gloved hands, rig/IK and every animation clip (idle, walk, sprint, ADS, fire, reload, empty reload, bolt cycle, draw) are Riposte: Frontline's real procedural models and choreography, baked into `Skeleton3D` scenes (`assets/models/riposte_vm_*.res`) and animation libraries (`assets/animations/riposte_*_anims.res`, built by `tools/build_riposte_viewmodel.gd`). They render in a dedicated transparent `SubViewport` camera-space layer with Riposte's own FOV blend (58° → 44°), lighting, additive muzzle flash (layered star bloom, crossed forward flame plumes, sparks and warm point light) with wispy noise-billboard muzzle smoke, and the full-screen optical scope shader. Third-person players, bots and the enemy bot use the baked Riposte M9 / AK-47 / L96A1 models (`assets/models/riposte_w_*.res`); the soldier remains the animated realistic Mint model with team tint, chest patch and an IK-driven carry pose. Gunfire and reloads use tiny synthesised WAVs.
 
 ## Mobile / touch controls
 

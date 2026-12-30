@@ -11,6 +11,7 @@ var OPTS := {
 	"fog": ["Fog", [false, true], ["Off", "On"], 1],
 	"bot": ["Bot difficulty", [0, 1, 2], ["Easy", "Normal", "Hard"], 1],
 	"hud": ["HUD", [false, true], ["Full", "Minimal"], 0],
+	"ads_mode": ["ADS mode", ["hold", "toggle"], ["Hold", "Toggle"], 0],
 	"aim": ["Aim assist", [0, 1, 2, 3], ["Off", "Mild", "Normal", "Strong"], 2],
 	"aim_mode": ["Assist style", ["both", "sticky", "snap"], ["Sticky + Snap", "Sticky aim", "Snap only"], 0],
 	"aim_target": ["Aim target", ["auto", "body", "head"], ["Auto", "Body", "Head"], 0],
@@ -161,7 +162,9 @@ func apply() -> void:
 		if main.get("combat"):
 			main.combat.base_fov = values.fov
 			main.combat.zooms = [values.zoom + 12.0, values.zoom, values.szoom]
+	main.ads_mode = str(_val("ads_mode"))
 	if main.get("combat"):
+		main.combat.scoped = false
 		main.combat.level = _val("bot")
 		main.combat.aim_assist_level = int(_val("aim"))
 		main.combat.aim_assist_mode = str(_val("aim_mode"))

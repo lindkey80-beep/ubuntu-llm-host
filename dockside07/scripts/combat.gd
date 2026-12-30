@@ -94,30 +94,34 @@ func setup(m: Node) -> void:
 	reset()
 
 
-func _mat(c: Color, unshaded: bool) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = c
-	if unshaded:
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	return m
-
-
 func _make_flash(scale_f: float) -> Node3D:
+	# Additive billboard star: only the bright star pixels add light, so it never
+	# shows up as a solid/orange card from any viewing angle.
 	var root := Node3D.new()
-	var pm := QuadMesh.new()
-	pm.size = Vector2(0.22, 0.22) * scale_f
-	var m := _mat(Color("#ffd060"), true)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	pm.material = m
+	var tex: Texture2D = load("res://assets/textures/riposte_flashF.png")
+	var cells := [Vector2(0.0, 0.0), Vector2(0.5, 0.5)]
+	var sizes := [0.34, 0.23]
 	for i in 2:
 		var q := MeshInstance3D.new()
-		q.mesh = pm
+		var qm := QuadMesh.new()
+		qm.size = Vector2.ONE * float(sizes[i]) * scale_f
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.albedo_texture = tex
+		m.albedo_color = Color(1.0, 0.93, 0.78)
+		m.uv1_scale = Vector3(0.5, 0.5, 1.0)
+		m.uv1_offset = Vector3(cells[i].x, cells[i].y, 0.0)
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.billboard_keep_scale = true
+		m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		m.disable_fog = true
+		qm.material = m
+		q.mesh = qm
 		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		q.rotation.z = PI * 0.25
-		if i == 1:
-			q.rotation.y = PI * 0.5
+		q.position = Vector3(0.0, 0.0, -0.02 * i)
 		root.add_child(q)
 	return root
 

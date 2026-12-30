@@ -31,6 +31,7 @@ var hud: Control
 var menu: Control
 var combat: Node3D
 var _fingers := {}
+var ads_mode := "hold"       # hold (default) or toggle, set from Settings
 var ads_sens := [1.0, 1.0]  # pistol/rifle, sniper
 var recoil := Vector2.ZERO  # camera kick (pitch, yaw), decays to zero
 var _edit_key := ""
@@ -207,7 +208,11 @@ func _handle_touch(e: InputEventScreenTouch) -> void:
 		touch_joy_active = true
 	_fingers[e.index] = {"role": role, "last": e.position}
 	match role:
-		"scope": combat.scoped = not combat.scoped
+		"scope":
+			if ads_mode == "toggle":
+				combat.scoped = not combat.scoped
+			else:
+				combat.scoped = true
 		"swap": combat.swap()
 		"reload": combat.reload()
 		"sprint": touch_sprint = not touch_sprint
@@ -221,7 +226,16 @@ func _lift(index: int) -> void:
 		_touch_move_id = -1
 		touch_joy_active = false
 		touch_joystick = Vector2.ZERO
+	var was_scope: bool = _fingers.has(index) and str(_fingers[index].get("role", "")) == "scope"
 	_fingers.erase(index)
+	if was_scope and ads_mode == "hold" and combat:
+		var still_scope := false
+		for f in _fingers.values():
+			if str(f.get("role", "")) == "scope":
+				still_scope = true
+				break
+		if not still_scope:
+			combat.scoped = false
 	_update_held()
 
 
@@ -328,8 +342,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			combat.select_weapon(combat.weapon + 1)
 			return
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT and not touch_mode:
-		combat.scoped = not combat.scoped
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and not touch_mode:
+		if ads_mode == "toggle":
+			if event.pressed:
+				combat.scoped = not combat.scoped
+		else:
+			combat.scoped = event.pressed
 		return
 	if event is InputEventKey and event.pressed and event.physical_keycode == KEY_G:
 		combat.reload()
@@ -373,6 +391,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if combat and ads_mode == "hold" and not touch_mode:
+		# hold-to-ADS stays in sync even if a menu opens or focus changes mid-hold
+		combat.scoped = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and _is_captured() and not menu.is_open() and mode == "fp"
 	if mode == "free" or not _is_captured():
 		# keep the capsule grounded and still while inspecting
 		player.velocity.x = move_toward(player.velocity.x, 0.0, GROUND_ACCEL * delta)
