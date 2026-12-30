@@ -119,7 +119,7 @@ void fragment() {
 
 const FLASH_SHADER := """
 shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, blend_add, fog_disabled;
+render_mode unshaded, cull_disabled, depth_draw_never, blend_add, fog_disabled;
 
 uniform sampler2D flash_tex : filter_linear, repeat_disable;
 uniform vec2 uv_offset = vec2(0.0, 0.0);
@@ -145,7 +145,7 @@ void fragment() {
 
 const FLASH_GLOW_SHADER := """
 shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, blend_add, fog_disabled;
+render_mode unshaded, cull_disabled, depth_draw_never, blend_add, fog_disabled;
 
 uniform float fade = 1.0;
 uniform float intensity = 1.15;
@@ -167,7 +167,7 @@ void fragment() {
 
 const FLASH_PLUME_SHADER := """
 shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, blend_add, fog_disabled;
+render_mode unshaded, cull_disabled, depth_draw_never, blend_add, fog_disabled;
 
 uniform float fade = 1.0;
 uniform float seed = 0.0;
@@ -199,7 +199,7 @@ void fragment() {
 
 const SPARK_SHADER := """
 shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, blend_add, fog_disabled;
+render_mode unshaded, cull_disabled, depth_draw_never, blend_add, fog_disabled;
 
 uniform float fade = 1.0;
 
@@ -219,7 +219,7 @@ void fragment() {
 
 const SMOKE_SHADER := """
 shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, blend_mix, fog_disabled;
+render_mode unshaded, cull_disabled, depth_draw_never, blend_mix, fog_disabled;
 
 uniform float opacity = 0.0;
 uniform float seed = 0.0;
@@ -1104,7 +1104,17 @@ func _process(delta: float) -> void:
 		sk.force_update_all_bone_transforms()
 		var pose := sk.get_bone_global_pose(int(_rig["muzzle_bone"]))
 		_rig["muzzle_pos"] = pose.origin
-		var fx_pose := Transform3D(pose.basis.orthonormalized(), pose.origin)
+		# While aiming down sights the bore/muzzle sits behind the receiver and
+		# gets occluded by depth testing. Raise the FX to the visible front-sight
+		# / barrel tip so the blast reads at the muzzle instead of peeking through
+		# the sight notch.
+		var fx_origin := pose.origin
+		var ads_fx_now := ads_eased()
+		if weapon == "ak47":
+			fx_origin.y += 0.062 * ads_fx_now
+		elif weapon == "pistol":
+			fx_origin.y += 0.016 * ads_fx_now
+		var fx_pose := Transform3D(pose.basis.orthonormalized(), fx_origin)
 		if _smoke_pending:
 			_smoke_pending = false
 			_spawn_smoke(fx_pose)
@@ -1118,18 +1128,18 @@ func _process(delta: float) -> void:
 		_flash_root.rotate_object_local(Vector3(0, 0, 1), _flash_roll)
 		_flash_root.scale = scale_now
 		var cam_basis := Basis(Vector3(0, 0, 1), _flash_roll) * Basis.from_scale(scale_now)
-		_flash_billboard.transform = Transform3D(cam_basis, pose.origin - fx_pose.basis.z * 0.01)
+		_flash_billboard.transform = Transform3D(cam_basis, fx_origin - fx_pose.basis.z * 0.035)
 		_flash_mat_f.set_shader_parameter("fade", k)
 		_flash_mat_s.set_shader_parameter("fade", k * 0.8)
 		_flash_mat_glow.set_shader_parameter("fade", k)
 		_flash_mat_plume.set_shader_parameter("fade", k)
-		_flash_light.position = pose.origin + fx_pose.basis.z * 0.10 + fx_pose.basis.y * 0.03
+		_flash_light.position = fx_origin + fx_pose.basis.z * 0.10 + fx_pose.basis.y * 0.03
 	else:
 		_smoke_pending = false
 	_update_smoke(delta)
 	_update_sparks(delta)
 	_flash_energy = maxf(_flash_energy - delta * 90.0, 0.0)
-	_flash_light.light_energy = 0.0 if scoped_hide else _flash_energy
+	_flash_light.light_energy = 0.0 if scoped_hide else _flash_energy * lerpf(1.0, 0.35, ads_eased())
 
 
 func update(delta: float, speed: float, grounded: bool) -> void:
