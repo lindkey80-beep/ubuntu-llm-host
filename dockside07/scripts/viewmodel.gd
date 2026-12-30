@@ -112,6 +112,78 @@ void fragment() {
 }
 """
 
+const FLASH_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, blend_mix, fog_disabled;
+
+uniform sampler2D flash_tex : filter_linear, repeat_disable;
+uniform vec2 uv_offset = vec2(0.0, 0.0);
+uniform float fade = 1.0;
+uniform float intensity = 2.1;
+
+void fragment() {
+	vec3 t = texture(flash_tex, UV * 0.5 + uv_offset).rgb;
+	float lum = max(t.r, max(t.g, t.b));
+	float shape = smoothstep(0.012, 0.34, lum);
+	vec3 outer = vec3(1.0, 0.16, 0.012);
+	vec3 mid = vec3(1.0, 0.46, 0.08);
+	vec3 core = vec3(1.0, 0.92, 0.68);
+	vec3 col = mix(outer, mid, smoothstep(0.12, 0.55, lum));
+	col = mix(col, core, smoothstep(0.55, 0.97, lum));
+	ALBEDO = col * intensity;
+	ALPHA = clamp(shape * fade, 0.0, 1.0);
+}
+"""
+
+const FLASH_GLOW_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, blend_mix, fog_disabled;
+
+uniform float fade = 1.0;
+
+void fragment() {
+	vec2 p = (UV - 0.5) * 2.0;
+	float r = length(p);
+	float core = exp(-r * r * 20.0);
+	float halo = exp(-r * r * 4.5) * 0.40;
+	float alpha = clamp(core * 0.85 + halo, 0.0, 1.0) * fade;
+	if (alpha < 0.002) {
+		discard;
+	}
+	vec3 col = mix(vec3(1.0, 0.24, 0.02), vec3(1.0, 0.84, 0.45), core);
+	ALBEDO = col * 1.8;
+	ALPHA = alpha;
+}
+"""
+
+const SMOKE_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, blend_mix, fog_disabled;
+
+uniform float opacity = 0.0;
+uniform float seed = 0.0;
+uniform vec3 smoke_tint : source_color = vec3(0.46, 0.46, 0.45);
+
+void fragment() {
+	vec2 p = (UV - 0.5) * 2.0;
+	float r = length(p);
+	float ang = atan(p.y, p.x);
+	// uneven billowing edge so the puff never reads as a quad
+	float wob = 0.80 + 0.11 * sin(ang * 3.0 + seed * 9.0) + 0.06 * sin(ang * 5.0 - seed * 15.0);
+	float body = 1.0 - smoothstep(wob * 0.18, wob, r);
+	float wisp = 0.80 + 0.20 * sin(p.x * 8.0 + seed * 17.0) * sin(p.y * 7.0 - seed * 11.0 + p.x * 3.0);
+	float alpha = body * wisp * opacity;
+	if (alpha < 0.002) {
+		discard;
+	}
+	float shade = clamp(0.94 - p.y * 0.10 + p.x * 0.05, 0.70, 1.08);
+	ALBEDO = smoke_tint * shade;
+	ALPHA = clamp(alpha, 0.0, 1.0);
+}
+"""
+
+const SMOKE_POOL := 18
+
 const SLOT_BY_ID := {"pistol": "pistol", "ak47": "ak47", "sniper": "sniper"}
 const ADS_TIME := {"pistol": 0.123, "ak47": 0.22, "sniper": 0.317}
 const FOV_HIP := 58.0
@@ -140,9 +212,16 @@ var _flash_t0 := 0.05
 var _flash_energy := 0.0
 var _flash_roll := 0.0
 var _flash_root: Node3D
-var _flash_planes: Array[MeshInstance3D] = []
-var _flash_mat_f: StandardMaterial3D
-var _flash_mat_s: StandardMaterial3D
+var _flash_scale := Vector3.ONE
+var _flash_mat_f: ShaderMaterial
+var _flash_mat_s: ShaderMaterial
+var _flash_mat_glow: ShaderMaterial
+var _smoke_root: Node3D
+var _smoke_nodes: Array[MeshInstance3D] = []
+var _smoke_mats: Array[ShaderMaterial] = []
+var _smoke_state: Array[Dictionary] = []
+var _smoke_pending := false
+var _smoke_any := false
 var _scope_layer: CanvasLayer
 var _scope_rect: ColorRect
 var _scope_mat: ShaderMaterial
@@ -240,6 +319,15 @@ func setup() -> void:
 	var tex_s := _load_tex("res://assets/textures/riposte_flashS.png")
 	_flash_mat_f = _flash_material(tex_f)
 	_flash_mat_s = _flash_material(tex_s)
+	_flash_mat_glow = _flash_glow_material()
+	var glow := MeshInstance3D.new()
+	var qg := QuadMesh.new()
+	qg.size = Vector2(0.30, 0.30)
+	glow.mesh = qg
+	glow.material_override = _flash_mat_glow
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	glow.custom_aabb = AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
+	_flash_root.add_child(glow)
 	var face := MeshInstance3D.new()
 	var qf := QuadMesh.new()
 	qf.size = Vector2(0.18, 0.18)
@@ -248,7 +336,6 @@ func setup() -> void:
 	face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	face.custom_aabb = AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
 	_flash_root.add_child(face)
-	_flash_planes.append(face)
 	for i in 2:
 		var side := MeshInstance3D.new()
 		var qs := QuadMesh.new()
@@ -260,8 +347,8 @@ func setup() -> void:
 		side.custom_aabb = AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
 		side.basis = Basis(Vector3(0, 0, 1), i * PI * 0.5) * Basis(Vector3(1, 0, 0), -PI * 0.5)
 		_flash_root.add_child(side)
-		_flash_planes.append(side)
 
+	_build_smoke()
 	# rigs are loaded lazily on first use to keep startup memory low
 	_build_scope_overlay()
 	set_weapon("pistol", false)
@@ -278,17 +365,152 @@ func _load_tex(path: String) -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 
-func _flash_material(tex: Texture2D) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	m.albedo_texture = tex
-	m.albedo_color = Color(1.0, 0.93, 0.85, 1.0)
-	m.uv1_scale = Vector3(0.5, 0.5, 1.0)
+func _flash_material(tex: Texture2D) -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = FLASH_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("flash_tex", tex)
+	m.set_shader_parameter("fade", 0.0)
 	return m
+
+
+func _flash_glow_material() -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = FLASH_GLOW_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("fade", 0.0)
+	return m
+
+
+func _build_smoke() -> void:
+	_smoke_root = Node3D.new()
+	_smoke_root.name = "MuzzleSmoke"
+	_world.add_child(_smoke_root)
+	var sh := Shader.new()
+	sh.code = SMOKE_SHADER
+	for i in SMOKE_POOL:
+		var mi := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(1.0, 1.0)
+		mi.mesh = qm
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+		mat.set_shader_parameter("opacity", 0.0)
+		mat.set_shader_parameter("seed", float(i) * 0.371)
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.custom_aabb = AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
+		mi.visible = false
+		_smoke_root.add_child(mi)
+		_smoke_nodes.append(mi)
+		_smoke_mats.append(mat)
+		_smoke_state.append({"active": false})
+
+
+func _spawn_smoke(pose: Transform3D) -> void:
+	if _smoke_nodes.is_empty():
+		return
+	var fwd := -pose.basis.z.normalized()
+	var right := pose.basis.x.normalized()
+	var up := pose.basis.y.normalized()
+	var count := 4
+	var big := 1.0
+	if weapon == "sniper":
+		count = 6
+		big = 1.32
+	elif weapon == "pistol":
+		count = 3
+		big = 0.85
+	var first := -1
+	for k in count:
+		var idx := -1
+		for i in SMOKE_POOL:
+			if not bool(_smoke_state[i].get("active", false)):
+				idx = i
+				break
+		if idx < 0:
+			# recycle the oldest puff
+			var oldest := 0.0
+			idx = 0
+			for i in SMOKE_POOL:
+				var ratio := float(_smoke_state[i]["age"]) / maxf(float(_smoke_state[i]["life"]), 0.001)
+				if ratio > oldest:
+					oldest = ratio
+					idx = i
+		var ang := randf() * TAU
+		var radial := sqrt(randf()) * 0.018 * big
+		var pos := pose.origin + fwd * randf_range(0.0, 0.055) + right * cos(ang) * radial + up * sin(ang) * radial
+		var vel := fwd * randf_range(0.35, 1.15) + right * randf_range(-0.22, 0.22) + up * randf_range(0.02, 0.22)
+		var life := randf_range(0.65, 1.15) * big
+		var size0 := randf_range(0.09, 0.14) * big
+		_smoke_state[idx] = {
+			"active": true,
+			"age": 0.0,
+			"life": life,
+			"pos": pos,
+			"vel": vel,
+			"size0": size0,
+			"size1": size0 * randf_range(3.2, 5.0),
+			"alpha": randf_range(0.34, 0.48),
+			"rot": randf() * TAU,
+			"rot_speed": randf_range(-0.9, 0.9),
+			"seed": randf(),
+			"drag": randf_range(1.5, 2.4),
+			"rise": randf_range(0.05, 0.16),
+		}
+		_smoke_mats[idx].set_shader_parameter("seed", randf_range(0.05, 0.95))
+		_smoke_mats[idx].set_shader_parameter("opacity", 0.0)
+		_smoke_nodes[idx].visible = true
+		if first < 0:
+			first = idx
+	_smoke_any = true
+
+
+func _update_smoke(delta: float) -> void:
+	if not _smoke_any:
+		return
+	var any_left := false
+	for i in SMOKE_POOL:
+		var st: Dictionary = _smoke_state[i]
+		if not bool(st.get("active", false)):
+			continue
+		var age := float(st["age"]) + delta
+		var life := float(st["life"])
+		if age >= life:
+			st["active"] = false
+			_smoke_nodes[i].visible = false
+			continue
+		any_left = true
+		st["age"] = age
+		var vel: Vector3 = st["vel"]
+		var target := Vector3(0.0, float(st["rise"]), 0.0)
+		vel = vel.lerp(target, clampf(1.0 - exp(-float(st["drag"]) * delta), 0.0, 1.0))
+		st["vel"] = vel
+		var pos: Vector3 = st["pos"] + vel * delta
+		st["pos"] = pos
+		var rot := float(st["rot"]) + float(st["rot_speed"]) * delta
+		st["rot"] = rot
+		var t := age / life
+		var grow := 1.0 - pow(1.0 - t, 2.0)
+		var size := lerpf(float(st["size0"]), float(st["size1"]), grow)
+		var op := float(st["alpha"]) * smoothstep(0.0, 0.07, t) * pow(1.0 - t, 1.35)
+		var mi := _smoke_nodes[i]
+		mi.position = pos
+		mi.rotation = Vector3(0.0, 0.0, rot)
+		mi.scale = Vector3(size, size, size)
+		_smoke_mats[i].set_shader_parameter("opacity", clampf(op, 0.0, 1.0))
+	_smoke_any = any_left
+
+
+func _clear_smoke() -> void:
+	for i in SMOKE_POOL:
+		if bool(_smoke_state[i].get("active", false)):
+			_smoke_state[i]["active"] = false
+			_smoke_nodes[i].visible = false
+	_smoke_any = false
+	_smoke_pending = false
 
 
 func _load_rig(id: String) -> void:
@@ -459,16 +681,23 @@ func kick(_strength: float) -> void:
 
 
 func trigger_flash() -> void:
-	_flash_t0 = 0.065 if weapon == "sniper" else 0.05
+	_flash_t0 = 0.075 if weapon == "sniper" else 0.06
 	_flash_t = _flash_t0
-	_flash_energy = 4.5
+	_flash_energy = 5.2
 	_flash_roll = randf() * TAU
+	var fs := randf_range(0.85, 1.15)
+	_flash_scale = Vector3(fs, fs, fs * randf_range(0.85, 1.25))
 	if _flash_mat_f:
-		_flash_mat_f.uv1_offset = Vector3(float(randi() % 2) * 0.5, float(randi() % 2) * 0.5, 0.0)
+		_flash_mat_f.set_shader_parameter("uv_offset", Vector2(float(randi() % 2) * 0.5, float(randi() % 2) * 0.5))
+		_flash_mat_f.set_shader_parameter("fade", 1.0)
 	if _flash_mat_s:
 		var side_col := float(randi() % 2) * 0.5
-		_flash_mat_s.uv1_offset = Vector3(side_col, float(randi() % 2) * 0.5, 0.0)
+		_flash_mat_s.set_shader_parameter("uv_offset", Vector2(side_col, float(randi() % 2) * 0.5))
+		_flash_mat_s.set_shader_parameter("fade", 1.0)
+	if _flash_mat_glow:
+		_flash_mat_glow.set_shader_parameter("fade", 1.0)
 	_flash_root.visible = true
+	_smoke_pending = true
 
 
 func muzzle_position() -> Vector3:
@@ -544,6 +773,8 @@ func _process(delta: float) -> void:
 			_scope_layer.visible = false
 		if _rig.has("tree") and (_rig["tree"] as AnimationTree).active:
 			(_rig["tree"] as AnimationTree).active = false
+		if _smoke_any or _smoke_pending:
+			_clear_smoke()
 		return
 	if _viewport:
 		if _viewport.render_target_update_mode != SubViewport.UPDATE_ALWAYS:
@@ -584,7 +815,8 @@ func _process(delta: float) -> void:
 	_scope_kick = maxf(_scope_kick - delta * 6.0, 0.0)
 
 	# muzzle flash + muzzle bone tracking (only sample the skeleton while the flash is live)
-	_flash_t = maxf(_flash_t - delta, 0.0)
+	# clamp the flash clock so a shot still shows at least a frame on slow/software renderers
+	_flash_t = maxf(_flash_t - minf(delta, 0.03), 0.0)
 	var flash_on := _flash_t > 0.0
 	_flash_root.visible = flash_on
 	if flash_on:
@@ -592,17 +824,21 @@ func _process(delta: float) -> void:
 		sk.force_update_all_bone_transforms()
 		var pose := sk.get_bone_global_pose(int(_rig["muzzle_bone"]))
 		_rig["muzzle_pos"] = pose.origin
+		if _smoke_pending:
+			_smoke_pending = false
+			_spawn_smoke(pose)
 		_flash_root.transform = pose
 		_flash_root.rotate_object_local(Vector3(0, 0, 1), _flash_roll)
 		var k := smoothstep(0.0, 0.55, _flash_t / maxf(_flash_t0, 0.001))
-		var cf := _flash_mat_f.albedo_color
-		cf.a = k
-		_flash_mat_f.albedo_color = cf
-		var cs := _flash_mat_s.albedo_color
-		cs.a = k
-		_flash_mat_s.albedo_color = cs
-		var fs := 0.75 + 0.25 * k
-		_flash_planes[0].scale = Vector3(fs, fs, fs)
+		_flash_mat_f.set_shader_parameter("fade", k)
+		_flash_mat_s.set_shader_parameter("fade", k)
+		_flash_mat_glow.set_shader_parameter("fade", k)
+		var grow := 0.92 + 0.16 * k
+		_flash_root.scale = _flash_scale * grow
+		_flash_light.position = pose.origin
+	else:
+		_smoke_pending = false
+	_update_smoke(delta)
 	_flash_energy = maxf(_flash_energy - delta * 90.0, 0.0)
 	_flash_light.light_energy = _flash_energy
 
