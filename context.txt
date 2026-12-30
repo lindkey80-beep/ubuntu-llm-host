@@ -31,14 +31,15 @@ REPOSITORY LAYOUT
   - `tools/gen_assets.py` — optional procedural texture/sign/decal generator (reads CC0 source caches).
   - `tools/_q.gd`, `tools/_inspect_gun.gd` — QA capture / weapon bounds helper scripts.
   - `docs/build_stats.json` — last arena bake stats. Project screenshots were removed from the project/archive at user request.
-- Root archives: `DOCKSIDE07_v5.zip`, `DOCKSIDE07_v6.tar.xz`, `DOCKSIDE07_v7.tar.xz` (latest, game-only runtime files, max xz compression, excludes `.godot` cache, tools, docs, legacy assets and screenshots).
+- Root archives: `DOCKSIDE07_v5.zip`, `DOCKSIDE07_v6.tar.xz`, `DOCKSIDE07_v7.tar.xz` (full game-only runtime files, max xz compression), plus incremental update archives such as `DOCKSIDE07_v8_patch.tar.xz` (only new/updated files since the previous archive; extract over an existing `dockside07/` folder).
 - `.github/workflows/` — CI/host workflow files (unrelated to game runtime).
 
 WHERE THE VISUAL/WEAPON WORK LIVES
 ----------------------------------
 - First-person viewmodel (`viewmodel.gd`) is a faithful port of Riposte: Frontline's real procedural weapons/hands/rig:
   - Geometry, skeleton bones, per-surface skin weights/inverse-bind matrices, materials (gear texture/normal/RM maps, vertex colors), rest pose and all animation clips come from running Riposte's own JS in headless Chrome and are baked into `assets/models/riposte_vm_<slot>.res` + `assets/animations/riposte_<slot>_anims.res`.
-  - Rendering: CanvasLayer -1 → SubViewportContainer → SubViewport (`own_world_3d`, transparent, always update) → Camera3D at identity with fov `58 → 44`, Riposte lighting (hemisphere/env approximation, warm sun 2.3, additive muzzle flash planes + Omni light). `combat.gd` toggles `viewmodel.visible`; `viewmodel._process()` syncs container/layer visibility because Node3D visibility does not propagate into a SubViewport.
+  - Rendering: CanvasLayer -1 → SubViewportContainer → SubViewport (`own_world_3d`, transparent) → Camera3D at identity with fov `58 → 44`, Riposte lighting (hemisphere/env approximation, warm sun 2.3, additive muzzle flash planes + Omni light). `combat.gd` toggles `viewmodel.visible` (hidden in third-person/free-cam and while the settings menu is open); `viewmodel._process()` disables the SubViewport render update and active AnimationTree when hidden, re-enables on show, and mirrors the main viewport `scaling_3d_scale` (3D resolution setting).
+  - Performance: viewmodel rigs are loaded lazily on first weapon use; inactive slot rigs have their root hidden and AnimationTree disabled; SubViewport MSAA is disabled (matching project GL Compatibility defaults); sky radiance uses `Sky.PROCESS_MODE_QUALITY`; `force_update_all_bone_transforms()` only runs while the muzzle flash is live or `muzzle_position()` is called.
   - Per slot rig: one `Skeleton3D` + `AnimationPlayer` + `AnimationTree`: `loco` AnimationNodeBlendSpace1D (`idle`@0, `walk`@5.6, `sprint`@7.7) → `blend_ads` Blend2 with `ads_idle` → `oneshot` (reload / reload_empty / draw / sniper bolt_cycle) → `fire` one-shot (`fire` / `ads_fire`). Hidden parts (spare/drop mags, shells, scoped-out sniper viewmodel) are encoded by zero-scale bone tracks in the clips.
   - ADS weight uses Riposte damp `2.2 / adsTime` (0.123 / 0.22 / 0.317 s); `ads_eased()` = smoothstep; `_cam.fov` follows ADS; sniper scope overlay shader (`SCOPE_SHADER`, CanvasLayer 0) mirrors `combat.scope_alpha = smoothstep(0.35, 0.97, ads_eased())`.
   - `play_fire()` plays `fire`/`ads_fire` or `bolt_cycle` for the sniper; `play_reload(empty)` plays `reload`/`reload_empty`; `set_weapon(id, animate)` toggles rigs and plays `draw`; `_aim_block` suppresses ADS during long one-shots. `muzzle_position()`/flash track the rig's muzzle bone.
@@ -62,7 +63,8 @@ IMPORTANT GOTCHAS
 - `.godot/` is local imported cache (gitignored) and is excluded from archives.
 - Software rendering (Mesa llvmpipe under Xvfb) is slow (~few FPS); use deterministic pose/capture scripts rather than timing-sensitive tests.
 - Sniper full ADS: the baked `ads_idle` clip collapses the Riposte viewmodel (VM.holder hidden when scoped, encoded as zero-scale bone tracks); the scope shader draws the ocular housing/lens over CanvasLayer 0. Hidden spare mags/drop mags/shells also use zero-scale bone tracks — do not rely on Node3D visibility inside the SubViewport rigs.
-- Viewmodel rigs are large (~8-9 MB each) and textures are exported as PNGs under `assets/textures/riposte_*`; the baked `.res` scenes reference embedded textures/materials and need no `.import` step for `.res`/`.res` animation libraries.
+- Viewmodel rigs are small (~0.6-0.7 MB each) and reference shared PNGs `assets/textures/riposte_gear_map/normal/rm.png` + `riposte_flashF/flashS.png`; the baked `.res` scenes/materials reference those external textures and need no `.import` step for `.res`/`.res` animation libraries.
+- Keep viewmodel rendering cheap for low-spec hardware: do not force MSAA on the viewmodel SubViewport, keep it synced to `get_viewport().scaling_3d_scale`, and stop its update/animation when not shown.
 - `AnimationTree` BlendSpace1D parameter path is `parameters/loco/blend_position`; `AnimationNodeAnimation` clips are switched by assigning `node.animation` directly (parameter path is not exposed).
 - `dockside07/assets/models/riposte_*.glb` are legacy baked hand meshes from earlier work, no longer used by `viewmodel.gd`.
 - Archive rebuild recipe (max compression, no cache):

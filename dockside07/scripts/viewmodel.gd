@@ -170,8 +170,10 @@ func setup() -> void:
 	_viewport.name = "Viewport"
 	_viewport.own_world_3d = true
 	_viewport.transparent_bg = true
-	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	_viewport.msaa_3d = Viewport.MSAA_2X
+	_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_viewport.msaa_3d = Viewport.MSAA_DISABLED
+	_viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+	_viewport.scaling_3d_scale = get_viewport().scaling_3d_scale
 	_viewport.handle_input_locally = false
 	_viewport.size = Vector2i(1280, 720)
 	_container.add_child(_viewport)
@@ -206,6 +208,7 @@ func setup() -> void:
 	sky_mat.sun_curve = 0.0
 	sky_mat.use_debanding = false
 	sky.sky_material = sky_mat
+	sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	env.sky = sky
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -259,9 +262,7 @@ func setup() -> void:
 		_flash_root.add_child(side)
 		_flash_planes.append(side)
 
-	# preload all three Riposte viewmodel rigs
-	for id in ["pistol", "ak47", "sniper"]:
-		_load_rig(id)
+	# rigs are loaded lazily on first use to keep startup memory low
 	_build_scope_overlay()
 	set_weapon("pistol", false)
 	set_process(true)
@@ -355,7 +356,7 @@ func _load_rig(id: String) -> void:
 	tree.tree_root = bt
 	tree.anim_player = NodePath("../AnimPlayer")
 	root.add_child(tree)
-	tree.active = true
+	tree.active = false
 	tree.set("parameters/blend_ads/blend_amount", 0.0)
 	tree.set("parameters/loco/blend_position", 0.0)
 	tree.set("parameters/oneshot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
@@ -366,9 +367,8 @@ func _load_rig(id: String) -> void:
 		"shot_node": shot, "fire_node": fire_node,
 		"oneshot_node": oneshot_node, "fire_oneshot": fire_oneshot,
 		"muzzle_bone": int(root.get_meta("muzzle_bone", 0)),
-		"muzzle": Node3D.new(),
+		"muzzle_pos": Vector3.ZERO,
 	}
-	(_rigs[id]["muzzle"] as Node3D).name = "MuzzleBoneRef"
 
 
 func _anim_node(clip: String) -> AnimationNodeAnimation:
@@ -412,7 +412,9 @@ func set_team(t: String) -> void:
 func set_weapon(id: String, animate := true) -> void:
 	if not SLOT_BY_ID.has(id):
 		return
-	if _rigs.is_empty():
+	if not _rigs.has(id):
+		_load_rig(id)
+	if not _rigs.has(id):
 		return
 	var changed := id != weapon
 	weapon = id
@@ -425,7 +427,7 @@ func set_weapon(id: String, animate := true) -> void:
 	var root: Node3D = _rig["root"]
 	root.visible = true
 	var tree: AnimationTree = _rig["tree"]
-	tree.active = true
+	tree.active = is_visible_in_tree()
 	_oneshot = ""
 	_aim_block = 0.0
 	ads_weight = 0.0
@@ -472,7 +474,10 @@ func trigger_flash() -> void:
 func muzzle_position() -> Vector3:
 	if _rig.is_empty():
 		return global_position
-	var mz: Vector3 = _rig["muzzle"].position
+	var sk: Skeleton3D = _rig["sk"]
+	sk.force_update_all_bone_transforms()
+	var mz: Vector3 = sk.get_bone_global_pose(int(_rig["muzzle_bone"])).origin
+	_rig["muzzle_pos"] = mz
 	return global_transform * mz
 
 
@@ -533,11 +538,24 @@ func _process(delta: float) -> void:
 	if _container:
 		_container.visible = shown
 	if not shown:
+		if _viewport and _viewport.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+			_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		if _scope_layer:
 			_scope_layer.visible = false
+		if _rig.has("tree") and (_rig["tree"] as AnimationTree).active:
+			(_rig["tree"] as AnimationTree).active = false
 		return
+	if _viewport:
+		if _viewport.render_target_update_mode != SubViewport.UPDATE_ALWAYS:
+			_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		var ws := get_viewport().scaling_3d_scale
+		if not is_equal_approx(_viewport.scaling_3d_scale, ws):
+			_viewport.scaling_3d_scale = ws
 	if _rig.is_empty():
 		return
+	var active_tree: AnimationTree = _rig["tree"]
+	if not active_tree.active:
+		active_tree.active = true
 
 	# one-shot timers (reload / draw / bolt_reload) keep ADS out until done
 	if _aim_block > 0.0:
@@ -565,20 +583,17 @@ func _process(delta: float) -> void:
 		_scope_mat.set_shader_parameter("kick", _scope_kick)
 	_scope_kick = maxf(_scope_kick - delta * 6.0, 0.0)
 
-	# muzzle flash + muzzle bone tracking
-	var sk: Skeleton3D = _rig["sk"]
-	sk.force_update_all_bone_transforms()
-	var mzb := int(_rig["muzzle_bone"])
-	var pose := sk.get_bone_global_pose(mzb)
-	var mz_ref: Node3D = _rig["muzzle"]
-	mz_ref.position = pose.origin
-	_flash_root.transform = pose
-	_flash_root.rotate_object_local(Vector3(0, 0, 1), _flash_roll)
-
+	# muzzle flash + muzzle bone tracking (only sample the skeleton while the flash is live)
 	_flash_t = maxf(_flash_t - delta, 0.0)
 	var flash_on := _flash_t > 0.0
 	_flash_root.visible = flash_on
 	if flash_on:
+		var sk: Skeleton3D = _rig["sk"]
+		sk.force_update_all_bone_transforms()
+		var pose := sk.get_bone_global_pose(int(_rig["muzzle_bone"]))
+		_rig["muzzle_pos"] = pose.origin
+		_flash_root.transform = pose
+		_flash_root.rotate_object_local(Vector3(0, 0, 1), _flash_roll)
 		var k := smoothstep(0.0, 0.55, _flash_t / maxf(_flash_t0, 0.001))
 		var cf := _flash_mat_f.albedo_color
 		cf.a = k

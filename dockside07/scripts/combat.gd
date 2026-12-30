@@ -293,7 +293,7 @@ func _sees(from: Vector3, to: Vector3) -> bool:
 
 func _process(delta: float) -> void:
 	if viewmodel:
-		viewmodel.visible = main.mode == "fp"
+		viewmodel.visible = main.mode == "fp" and not main.menu.is_open()
 		if viewmodel.visible:
 			var pv: Vector3 = main.player.velocity
 			viewmodel.update(delta, Vector2(pv.x, pv.z).length(), main.player.is_on_floor())
