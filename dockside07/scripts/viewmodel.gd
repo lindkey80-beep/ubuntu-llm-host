@@ -20,6 +20,7 @@ uniform sampler2D screen_tex : hint_screen_texture, filter_linear, repeat_disabl
 uniform float strength : hint_range(0.0, 1.0) = 0.0;
 uniform float lens_radius = 0.445;
 uniform float kick = 0.0;
+uniform float flash = 0.0;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -107,6 +108,10 @@ void fragment() {
 	// soft contact shadow where the housing meets the glass
 	float lip = (1.0 - smoothstep(0.0, 0.010, abs(rim))) * 0.85;
 	vec3 glass = col * (1.0 - lip);
+	// muzzle blast glare on the glass during a scoped shot
+	float sf = clamp(flash, 0.0, 1.0);
+	float glare = (exp(-rr * rr * 2.6) * 0.62 + smoothstep(0.55, 1.0, rr) * 0.38) * sf;
+	glass += vec3(1.0, 0.72, 0.38) * glare;
 	vec3 out_col = mix(housing, glass, inside);
 	COLOR = vec4(out_col, 1.0);
 }
@@ -328,6 +333,7 @@ var _scope_rect: ColorRect
 var _scope_mat: ShaderMaterial
 var _scope_strength := 0.0
 var _scope_kick := 0.0
+var _scope_flash := 0.0
 var _aim_block := 0.0
 
 
@@ -855,6 +861,7 @@ func _build_scope_overlay() -> void:
 	_scope_mat.set_shader_parameter("strength", 0.0)
 	_scope_mat.set_shader_parameter("lens_radius", 0.445)
 	_scope_mat.set_shader_parameter("kick", 0.0)
+	_scope_mat.set_shader_parameter("flash", 0.0)
 	_scope_rect.material = _scope_mat
 	_scope_layer.add_child(_scope_rect)
 	_scope_layer.visible = false
@@ -971,6 +978,7 @@ func play_fire() -> void:
 	var tree: AnimationTree = _rig["tree"]
 	if weapon == "sniper":
 		_scope_kick = 1.0
+		_scope_flash = 1.0
 		_start_oneshot("bolt_cycle", 0.04, 0.14, 0.05)
 		return
 	var clip := "ads_fire" if ads_weight > 0.5 else "fire"
@@ -1071,12 +1079,20 @@ func _process(delta: float) -> void:
 	if _scope_strength > 0.004:
 		_scope_mat.set_shader_parameter("strength", _scope_strength)
 		_scope_mat.set_shader_parameter("kick", _scope_kick)
+		_scope_mat.set_shader_parameter("flash", _scope_flash)
 	_scope_kick = maxf(_scope_kick - delta * 6.0, 0.0)
+	_scope_flash = maxf(_scope_flash - delta * 8.5, 0.0)
 
 	# muzzle flash + muzzle bone tracking (only sample the skeleton while the flash is live)
 	# clamp the flash clock so a shot still shows at least a frame on slow/software renderers
 	_flash_t = maxf(_flash_t - minf(delta, 0.03), 0.0)
-	var flash_on := _flash_t > 0.0
+	var scoped_hide := weapon == "sniper" and _scope_strength > 0.55
+	if scoped_hide:
+		_flash_t = 0.0
+		_smoke_pending = false
+		if _smoke_any or _spark_any:
+			_clear_smoke()
+	var flash_on := _flash_t > 0.0 and not scoped_hide
 	_flash_root.visible = flash_on
 	_flash_billboard.visible = flash_on
 	if flash_on:
@@ -1108,7 +1124,7 @@ func _process(delta: float) -> void:
 	_update_smoke(delta)
 	_update_sparks(delta)
 	_flash_energy = maxf(_flash_energy - delta * 90.0, 0.0)
-	_flash_light.light_energy = _flash_energy
+	_flash_light.light_energy = 0.0 if scoped_hide else _flash_energy
 
 
 func update(delta: float, speed: float, grounded: bool) -> void:
