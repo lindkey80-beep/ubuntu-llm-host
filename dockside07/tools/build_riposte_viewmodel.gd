@@ -28,12 +28,13 @@ func _fmt(color_key: String) -> Texture2D:
 	if _pressed_tex.has(color_key):
 		return _pressed_tex[color_key]
 	var path := "res://assets/textures/" + color_key
-	var abs_path := ProjectSettings.globalize_path(path)
-	var img := Image.load_from_file(abs_path)
-	if img == null:
-		push_error("tex load failed " + path)
-		return null
-	var t := ImageTexture.create_from_image(img)
+	var t: Texture2D = load(path)
+	if t == null:
+		var img := Image.load_from_file(ProjectSettings.globalize_path(path))
+		if img == null:
+			push_error("tex load failed " + path)
+			return null
+		t = ImageTexture.create_from_image(img)
 	_pressed_tex[color_key] = t
 	return t
 
@@ -64,12 +65,12 @@ func _make_material(m: Dictionary) -> StandardMaterial3D:
 	mat.vertex_color_use_as_albedo = true
 	var tk = m.get("texKey")
 	if tk != null:
-		var t := _fmt("riposte_" + str(tk))
+		var t := _fmt("riposte_gear_map.png")
 		if t:
 			mat.albedo_texture = t
 	var nk = m.get("nrmKey")
 	if nk != null:
-		var nt := _fmt("riposte_" + str(nk))
+		var nt := _fmt("riposte_gear_normal.png")
 		if nt:
 			mat.normal_enabled = true
 			mat.normal_texture = nt

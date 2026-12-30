@@ -25,13 +25,13 @@ REPOSITORY LAYOUT
   - `scenes/main.tscn`, `scenes/arena.tscn` — playable scene and generated arena scene.
   - `assets/models/` — Riposte-baked first-person viewmodel scenes `riposte_vm_{pistol,ak47,sniper}.res` (Skeleton3D + skinned hands/guns, embedded materials/textures) and third-person weapon scenes `riposte_w_{pistol,ak47,sniper}.res` (M9, AK-47, L96A1); Mint CC0 `soldier.glb`; legacy Quaternius weapon GLBs / older hand reference GLBs (unused at runtime); licences incl. `LICENSE-RIPOSTE-MIT.txt`.
   - `assets/animations/riposte_{pistol,ak47,sniper}_anims.res` — baked AnimationLibraries per weapon slot: `idle`, `walk`, `sprint`, `ads_idle`, `reload`, `reload_empty`, `fire`, `ads_fire`, `draw`, `inspect` (+ `bolt`, `bolt_cycle` for sniper); `{pistol,ak47,sniper}_anims.tres` are legacy.
-  - `assets/textures/` — generated CC0/project textures plus Riposte-baked `riposte_flashF/flashS.png` (muzzle flash atlas) and `riposte_gear_*/mtex_*/mnrm_*.png`; `assets/meshes/`, `assets/sounds/`, `assets/fonts/` — generated CC0/project assets.
+  - `assets/textures/` — generated CC0/project textures plus Riposte-baked `riposte_flashF/flashS.png` (muzzle flash atlas) and `riposte_gear_map/normal/rm.png` (viewmodel gear textures, referenced externally by the baked `.res`); `assets/meshes/`, `assets/sounds/`, `assets/fonts/` — generated CC0/project assets.
   - `tools/build_arena.gd` — regenerates `assets/meshes/arena_mesh.res`, `scenes/arena.tscn`, `docs/build_stats.json`.
   - `tools/build_riposte_viewmodel.gd` — builds the Riposte viewmodel scenes, third-person weapon scenes and animation libraries from the headless-Chrome JS bake in `/tmp/opencode/bake` (`vm_<slot>.json`, `tp_<slot>.json`, `geo_*.bin`, `clip_*.bin`, `tp_*.bin`). Run: `godot --headless --path dockside07 --script res://tools/build_riposte_viewmodel.gd` (legacy `tools/build_viewmodel_anims.gd` is no longer used by the runtime).
   - `tools/gen_assets.py` — optional procedural texture/sign/decal generator (reads CC0 source caches).
   - `tools/_q.gd`, `tools/_inspect_gun.gd` — QA capture / weapon bounds helper scripts.
   - `docs/build_stats.json` — last arena bake stats. Project screenshots were removed from the project/archive at user request.
-- Root archives: `DOCKSIDE07_v5.zip`, `DOCKSIDE07_v6.tar.xz`, `DOCKSIDE07_v7.tar.xz` (latest, max xz compression, excludes `.godot` cache and screenshots).
+- Root archives: `DOCKSIDE07_v5.zip`, `DOCKSIDE07_v6.tar.xz`, `DOCKSIDE07_v7.tar.xz` (latest, game-only runtime files, max xz compression, excludes `.godot` cache, tools, docs, legacy assets and screenshots).
 - `.github/workflows/` — CI/host workflow files (unrelated to game runtime).
 
 WHERE THE VISUAL/WEAPON WORK LIVES
