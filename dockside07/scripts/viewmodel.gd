@@ -274,7 +274,7 @@ void fragment() {
 	}
 	float shade = clamp(0.86 - p.y * 0.14 - p.x * 0.10 + (n - 0.5) * 0.24, 0.62, 1.14);
 	vec3 base = smoke_tint * shade;
-	base = mix(base, base * vec3(1.28, 0.94, 0.68) + vec3(0.08, 0.035, 0.0), clamp(warmth, 0.0, 1.0));
+	base = mix(base, base * vec3(1.28, 0.94, 0.68) + vec3(0.08, 0.035, 0.0), clamp(warmth, 0.0, 1.0) * 0.6);
 	ALBEDO = base;
 	ALPHA = a;
 }
@@ -584,6 +584,10 @@ func _spawn_smoke(pose: Transform3D) -> void:
 		big = 0.82
 		life_lo = 0.38
 		life_hi = 0.75
+	# keep smoke compact and unobtrusive while aiming down sights
+	var ads_fx := ads_eased()
+	big *= lerpf(1.0, 0.48, ads_fx)
+	var alpha_mul := lerpf(1.0, 0.72, ads_fx)
 	for k in count:
 		var idx := -1
 		for i in SMOKE_POOL:
@@ -613,7 +617,7 @@ func _spawn_smoke(pose: Transform3D) -> void:
 			"vel": vel,
 			"size0": size0,
 			"size1": size0 * randf_range(3.6, 5.4),
-			"alpha": randf_range(0.38, 0.54),
+			"alpha": randf_range(0.38, 0.54) * alpha_mul,
 			"rot": randf() * TAU,
 			"rot_speed": randf_range(-0.8, 0.8),
 			"seed": randf(),
@@ -654,13 +658,13 @@ func _update_smoke(delta: float) -> void:
 		var t := age / life
 		var grow := 1.0 - pow(1.0 - t, 2.0)
 		var size := lerpf(float(st["size0"]), float(st["size1"]), grow)
-		var op := float(st["alpha"]) * smoothstep(0.0, 0.045, age) * pow(1.0 - t, 1.25)
+		var op := float(st["alpha"]) * smoothstep(0.0, 0.07, age) * pow(1.0 - t, 1.25)
 		var mi := _smoke_nodes[i]
 		mi.position = pos
 		mi.rotation = Vector3(0.0, 0.0, rot)
 		mi.scale = Vector3(size, size, size)
 		_smoke_mats[i].set_shader_parameter("opacity", clampf(op, 0.0, 1.0))
-		_smoke_mats[i].set_shader_parameter("warmth", clampf(1.0 - age / 0.12, 0.0, 1.0))
+		_smoke_mats[i].set_shader_parameter("warmth", clampf(1.0 - age / 0.09, 0.0, 1.0))
 	_smoke_any = any_left
 
 
@@ -1108,7 +1112,8 @@ func _process(delta: float) -> void:
 		var ratio := clampf(_flash_t / maxf(_flash_t0, 0.001), 0.0, 1.0)
 		var k := smoothstep(0.0, 0.70, ratio)
 		var grow := 1.0 + 0.22 * (1.0 - ratio)
-		var scale_now := _flash_scale * grow
+		var fx_ads := lerpf(1.0, 0.42, ads_eased())
+		var scale_now := _flash_scale * grow * fx_ads
 		_flash_root.transform = fx_pose
 		_flash_root.rotate_object_local(Vector3(0, 0, 1), _flash_roll)
 		_flash_root.scale = scale_now
