@@ -98,12 +98,31 @@ static func muzzle_local(w: Dictionary) -> Vector3:
 static func build_model(w: Dictionary, target_length := -1.0) -> Node3D:
 	var holder := Node3D.new()
 	holder.name = "Model"
-	var res: PackedScene = load(str(w.model))
-	if res == null:
-		return holder
-	var m: Node3D = res.instantiate()
-	var raw_len: float = float(m.get_meta("raw_len", w.raw_len))
 	var length: float = target_length if target_length > 0.0 else float(w.length)
+	var m: Node3D
+	if str(w.id) == "ak47":
+		# CC0 high-poly AK-47 shared with the first-person viewmodel
+		var hp: Mesh = load("res://assets/models/ak47_highpoly.res")
+		if hp != null:
+			m = Node3D.new()
+			m.name = "AK47Highpoly"
+			m.set_meta("raw_len", float(w.raw_len))
+			var mi := MeshInstance3D.new()
+			mi.mesh = hp
+			mi.scale = Vector3(1.0, 0.9055, 0.9055)
+			mi.position = Vector3(0.0, 0.038, -0.034)
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			m.add_child(mi)
+		else:
+			var res0: PackedScene = load(str(w.model))
+			if res0:
+				m = res0.instantiate()
+	if m == null:
+		var res: PackedScene = load(str(w.model))
+		if res == null:
+			return holder
+		m = res.instantiate()
+	var raw_len: float = float(m.get_meta("raw_len", w.raw_len))
 	var s := length / maxf(raw_len, 0.001)
 	m.scale = Vector3.ONE * s
 	holder.add_child(m)

@@ -55,7 +55,7 @@ LICENSING / ATTRIBUTION
 -----------------------
 - Riposte: Frontline source (https://github.com/BenDBSS/Riposte-Frontline-Source) is MIT (Copyright (c) 2026 BenDBSS). MIT copy is `dockside07/assets/models/LICENSE-RIPOSTE-MIT.txt`.
 - First-person weapons/hands, rig/IK, reload/bolt choreography and animation clips, plus third-person weapon models, are derived from MIT-covered Riposte source/geometry/animation code (baked from its real JS). Riposte-excluded items (name/logo, music, Mixamo clips `clips.bin/json`, `HIT_SAMPLE`, non-cleared sounds) are NOT used.
-- Other assets: Mint soldier CC0, Quaternius weapon GLBs (legacy, no longer used at runtime) CC0, WRAD arms note CC0, OFL fonts, original generated textures/sounds; see README credits and `assets/models/LICENSE-*`.
+- Other assets: Mint soldier CC0, *High-poly AK-47* by Lamoot (OpenGameArt.org, CC0 1.0, https://opengameart.org/content/high-poly-ak-47, licence `dockside07/assets/models/LICENSE_AK47_HIGHPOLY_CC0.txt`) converted to `dockside07/assets/models/ak47_highpoly.res` by `dockside07/tools/build_ak47_highpoly.gd` with original procedural wood grain, Quaternius weapon GLBs (legacy, no longer used at runtime) CC0, WRAD arms note CC0, OFL fonts, original generated textures/sounds; see README credits and `assets/models/LICENSE-*`.
 
 IMPORTANT GOTCHAS
 -----------------

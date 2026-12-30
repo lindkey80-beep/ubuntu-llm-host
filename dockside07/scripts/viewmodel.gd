@@ -833,6 +833,9 @@ func _load_rig(id: String) -> void:
 	tree.set("parameters/oneshot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
 	tree.set("parameters/fire/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
 
+	if id == "ak47":
+		_install_highpoly_ak(root, sk)
+
 	_rigs[id] = {
 		"root": root, "sk": sk, "tree": tree, "bt": bt, "ap": ap, "lib": lib,
 		"shot_node": shot, "fire_node": fire_node,
@@ -840,6 +843,34 @@ func _load_rig(id: String) -> void:
 		"muzzle_bone": int(root.get_meta("muzzle_bone", 0)),
 		"muzzle_pos": Vector3.ZERO,
 	}
+
+
+func _install_highpoly_ak(root: Node3D, sk: Skeleton3D) -> void:
+	# Replace the blocky baked AK-47 mesh with the CC0 OpenGameArt high-poly
+	# 92-part model (res://assets/models/ak47_highpoly.res), attached to the
+	# rifle holder bone so idle/walk/fire/ADS/reload animation still drives it.
+	var hp: Mesh = load("res://assets/models/ak47_highpoly.res")
+	if hp == null:
+		return
+	for nm in ["mesh_9", "mesh_10", "mesh_11", "mesh_12"]:
+		var old := root.get_node_or_null(nm)
+		if old is MeshInstance3D:
+			(old as MeshInstance3D).visible = false
+	# hide the baked magazine/ammo duplicates too
+	for i in range(13, 43):
+		var old2 := root.get_node_or_null("mesh_%d" % i)
+		if old2 is MeshInstance3D:
+			(old2 as MeshInstance3D).visible = false
+	var attach := BoneAttachment3D.new()
+	attach.name = "AK47HighpolyAttach"
+	sk.add_child(attach)
+	attach.set_bone_name("b47")
+	var mi := MeshInstance3D.new()
+	mi.name = "AK47Highpoly"
+	mi.mesh = hp
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.custom_aabb = AABB(Vector3(-1.5, -1.5, -1.5), Vector3(3, 3, 3))
+	attach.add_child(mi)
 
 
 func _anim_node(clip: String) -> AnimationNodeAnimation:
