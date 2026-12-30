@@ -180,10 +180,11 @@ func reload() -> void:
 	if _draw > 0.0 or _reload > 0.0:
 		return
 	if ammo[weapon] < int(_w().mag) and reserve[weapon] > 0:
-		_reload = float(_w().reload)
+		var empty: bool = ammo[weapon] <= 0
+		_reload = float(_w().get("reload_empty", _w().reload) if empty else _w().reload)
 		scoped = false
 		_sfx("reload")
-		viewmodel.play_reload()
+		viewmodel.play_reload(empty)
 
 
 func select_weapon(index: int) -> void:

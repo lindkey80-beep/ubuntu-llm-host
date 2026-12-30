@@ -17,17 +17,17 @@ REPOSITORY LAYOUT
 - `dockside07/` — the complete Godot 4.8 game project.
   - `scripts/main.gd` — CharacterBody3D controller, FP/TP/free-cam, input (keyboard/mouse/touch), HUD creation.
   - `scripts/combat.gd` — 3-weapon combat, ammo/reload/draw state, bot AI, health/score, ADS camera zoom, `scope_alpha`.
-  - `scripts/viewmodel.gd` — first-person weapon rig, articulated gloved hands, finger/trigger/reload poses, two-bone IK arms/sleeves, ADS sway/recoil/muzzle flash, full-screen optical scope shader overlay.
-  - `scripts/weapon_assets.gd` — shared weapon table (`WEAPONS`), stats, hip/ADS transforms, GLB normaliser and muzzle calculation. Used by viewmodel, third-person player and bots.
+  - `scripts/viewmodel.gd` — first-person viewmodel: dedicated transparent SubViewport (CanvasLayer -1) with Riposte: Frontline's baked Skeleton3D gun+hands rigs, per-weapon AnimationTree (idle/walk/sprint + ADS blend + reload/bolt/draw/fire one-shots), Riposte camera FOV (58→44), additive muzzle flash + point light, full-screen optical scope shader overlay (CanvasLayer 0).
+  - `scripts/weapon_assets.gd` — shared weapon table (`WEAPONS`: M9 / AK-47 / L96A1 names, gameplay stats, reload + empty-reload timings matching the baked clips, native lengths), Riposte third-person `.res` loader (`build_model`) with Muzzle marker. Used by viewmodel, third-person player and bots.
   - `scripts/character_model.gd` — third-person/bot soldier model, team palette, weapon attachment and arm IK.
   - `scripts/hud.gd` — single-Control custom-drawn HUD (plaque, compass, perf, weapon/ammo, reticle, touch UI, scope reticle/readouts). `_draw_scope()` draws only the reticle/readouts; the lens/housing/vignette/aberration is in `viewmodel.gd`'s scope shader.
   - `scripts/settings.gd`, `scripts/beacon.gd` — settings persistence, rooftop beacon animation.
   - `scenes/main.tscn`, `scenes/arena.tscn` — playable scene and generated arena scene.
-  - `assets/models/` — Quaternius CC0 weapon GLBs (`pistol.glb`, `ak47.glb`, `sniper.glb`), Mint CC0 `soldier.glb`, older Riposte hand reference GLBs, licences (`LICENSE-RIPOSTE-MIT.txt` added for ported hand-rig conventions).
-  - `assets/animations/{pistol,ak47,sniper}_anims.tres` — baked viewmodel animation libraries (idle/walk/sprint/fire/reload/draw).
-  - `assets/textures/`, `assets/meshes/`, `assets/sounds/`, `assets/fonts/` — generated CC0/project assets.
+  - `assets/models/` — Riposte-baked first-person viewmodel scenes `riposte_vm_{pistol,ak47,sniper}.res` (Skeleton3D + skinned hands/guns, embedded materials/textures) and third-person weapon scenes `riposte_w_{pistol,ak47,sniper}.res` (M9, AK-47, L96A1); Mint CC0 `soldier.glb`; legacy Quaternius weapon GLBs / older hand reference GLBs (unused at runtime); licences incl. `LICENSE-RIPOSTE-MIT.txt`.
+  - `assets/animations/riposte_{pistol,ak47,sniper}_anims.res` — baked AnimationLibraries per weapon slot: `idle`, `walk`, `sprint`, `ads_idle`, `reload`, `reload_empty`, `fire`, `ads_fire`, `draw`, `inspect` (+ `bolt`, `bolt_cycle` for sniper); `{pistol,ak47,sniper}_anims.tres` are legacy.
+  - `assets/textures/` — generated CC0/project textures plus Riposte-baked `riposte_flashF/flashS.png` (muzzle flash atlas) and `riposte_gear_*/mtex_*/mnrm_*.png`; `assets/meshes/`, `assets/sounds/`, `assets/fonts/` — generated CC0/project assets.
   - `tools/build_arena.gd` — regenerates `assets/meshes/arena_mesh.res`, `scenes/arena.tscn`, `docs/build_stats.json`.
-  - `tools/build_viewmodel_anims.gd` — bakes the `.tres` viewmodel animation libraries. Run: `godot --headless --path dockside07 --script res://tools/build_viewmodel_anims.gd`.
+  - `tools/build_riposte_viewmodel.gd` — builds the Riposte viewmodel scenes, third-person weapon scenes and animation libraries from the headless-Chrome JS bake in `/tmp/opencode/bake` (`vm_<slot>.json`, `tp_<slot>.json`, `geo_*.bin`, `clip_*.bin`, `tp_*.bin`). Run: `godot --headless --path dockside07 --script res://tools/build_riposte_viewmodel.gd` (legacy `tools/build_viewmodel_anims.gd` is no longer used by the runtime).
   - `tools/gen_assets.py` — optional procedural texture/sign/decal generator (reads CC0 source caches).
   - `tools/_q.gd`, `tools/_inspect_gun.gd` — QA capture / weapon bounds helper scripts.
   - `docs/build_stats.json` — last arena bake stats. Project screenshots were removed from the project/archive at user request.
@@ -36,37 +36,34 @@ REPOSITORY LAYOUT
 
 WHERE THE VISUAL/WEAPON WORK LIVES
 ----------------------------------
-- `viewmodel.gd` is the main file for first-person look:
-  - `HAND_ANCHORS`: per-weapon palm positions/bases. Hand-local frame: fingers along -Z, back of hand +Y, thumb side = side * X (-1 right, +1 left).
-  - `HandRig` inner class: procedural glove (palm/back plates, 4 three-joint fingers, opposing thumb) plus per-frame finger/thumb curl poses.
-  - `_hand_curl_base()`: grip/trigger/support finger curl presets per weapon.
-  - `_animate_hands()`: breathing, trigger pull pulse (`_trigger_pulse`), reload/draw/sniper-bolt finger opens.
-  - `_build_sleeve_mesh()`, `_build_arm()`, `_update_arms()` / `_update_arm()`: tapered fabric sleeves, glove cuff and team band, two-bone IK from shoulders in `sway_root` space to hand wrist transforms. Arms follow hands through animations/recoil/ADS.
-  - `SCOPE_SHADER`: canvas_item shader on full-screen `ColorRect` in CanvasLayer 0: closing iris, machined ocular housing, lens distortion, edge blur, chromatic aberration, vignette/glint, breathing drift + recoil kick. Strength mirrors combat's `scope_alpha = smoothstep(0.35, 0.97, ads_eased())`.
-  - `_process()` settles ADS/scope when viewmodel hidden (third-person/free-cam) and syncs CanvasLayer visibility.
-  - `set_weapon()` toggles gun holder + IK arm nodes; `update()` handles ADS, sway, recoil spring, muzzle flash, locomotion clip selection, hands, arms, scope uniforms.
-- `hud.gd::_draw_scope()`: etched duplex/mil-dot reticle with faint glass halo + scope readouts; no longer draws the black mask/rim (shader owns that).
-- `combat.gd`: sets `viewmodel.ads_target`, computes `scope_alpha`, camera FOV zoom (80 -> 18 for sniper), calls `viewmodel.play_fire/kick/trigger_flash` and `update()`.
-- Weapon stats/transforms: edit `weapon_assets.gd::WEAPONS`. Viewmodel normalises models so grip is at origin, barrel is -Z, up is +Y.
-- To re-bake locomotion/fire/reload clips after editing animation code, run `tools/build_viewmodel_anims.gd`; clips target `Play` and `Play/Ads/Mount/Gun_<id>/LeftSupport/LeftHand`.
+- First-person viewmodel (`viewmodel.gd`) is a faithful port of Riposte: Frontline's real procedural weapons/hands/rig:
+  - Geometry, skeleton bones, per-surface skin weights/inverse-bind matrices, materials (gear texture/normal/RM maps, vertex colors), rest pose and all animation clips come from running Riposte's own JS in headless Chrome and are baked into `assets/models/riposte_vm_<slot>.res` + `assets/animations/riposte_<slot>_anims.res`.
+  - Rendering: CanvasLayer -1 → SubViewportContainer → SubViewport (`own_world_3d`, transparent, always update) → Camera3D at identity with fov `58 → 44`, Riposte lighting (hemisphere/env approximation, warm sun 2.3, additive muzzle flash planes + Omni light). `combat.gd` toggles `viewmodel.visible`; `viewmodel._process()` syncs container/layer visibility because Node3D visibility does not propagate into a SubViewport.
+  - Per slot rig: one `Skeleton3D` + `AnimationPlayer` + `AnimationTree`: `loco` AnimationNodeBlendSpace1D (`idle`@0, `walk`@5.6, `sprint`@7.7) → `blend_ads` Blend2 with `ads_idle` → `oneshot` (reload / reload_empty / draw / sniper bolt_cycle) → `fire` one-shot (`fire` / `ads_fire`). Hidden parts (spare/drop mags, shells, scoped-out sniper viewmodel) are encoded by zero-scale bone tracks in the clips.
+  - ADS weight uses Riposte damp `2.2 / adsTime` (0.123 / 0.22 / 0.317 s); `ads_eased()` = smoothstep; `_cam.fov` follows ADS; sniper scope overlay shader (`SCOPE_SHADER`, CanvasLayer 0) mirrors `combat.scope_alpha = smoothstep(0.35, 0.97, ads_eased())`.
+  - `play_fire()` plays `fire`/`ads_fire` or `bolt_cycle` for the sniper; `play_reload(empty)` plays `reload`/`reload_empty`; `set_weapon(id, animate)` toggles rigs and plays `draw`; `_aim_block` suppresses ADS during long one-shots. `muzzle_position()`/flash track the rig's muzzle bone.
+- `weapon_assets.gd`: `WEAPONS` keeps DOCKSIDE slot ids (`pistol` → Riposte M9, `ak47` → AK-47, `sniper` → L96A1); reload durations match baked clips (1.3/1.583, 2.25/2.7, 2.7/3.067 s); `build_model(w, target_length)` instantiates `riposte_w_<slot>.res` (grip origin, barrel -Z), scales it and adds a `Muzzle` Marker3D. Third-person/bot guns use Riposte models too.
+- `combat.gd` calls `play_reload(empty)` and uses `reload_empty` timing when the magazine is empty; camera recoil/kick handling is unchanged.
+- `hud.gd::_draw_scope()`: etched duplex/mil-dot reticle + scope readouts only (shader owns lens/housing/vignette).
 
 CONTROLS / GAMEPLAY QUICK REFERENCE
 -----------------------------------
-Mouse look, WASD move, Shift sprint, Space jump, LMB fire, RMB ADS/scope (sniper toggles scope), 1/2/3 or Q/wheel weapons, G reload, V FP/TP, Tab free-cam, R respawn, T swap side, H/F1 toggle HUD. Touch UI auto-detects mobile. Weapon slots: pistol 12/60 semi, AK-47 30/90 auto, AWM sniper 5/25 bolt-action scoped.
+Mouse look, WASD move, Shift sprint, Space jump, LMB fire, RMB ADS/scope (sniper toggles scope), 1/2/3 or Q/wheel weapons, G reload, V FP/TP, Tab free-cam, R respawn, T swap side, H/F1 toggle HUD. Touch UI auto-detects mobile. Weapon slots: M9 15/60 semi, AK-47 30/90 auto, L96A1 5/25 bolt-action scoped.
 
 LICENSING / ATTRIBUTION
 -----------------------
 - Riposte: Frontline source (https://github.com/BenDBSS/Riposte-Frontline-Source) is MIT (Copyright (c) 2026 BenDBSS). MIT copy is `dockside07/assets/models/LICENSE-RIPOSTE-MIT.txt`.
-- Only MIT-covered procedural hand-rig conventions/grip poses/geometry conventions were adapted; Riposte-excluded items (name/logo, music, Mixamo soldier animations, hit sound, third-party sounds) are NOT used.
-- Other assets: Quaternius weapons CC0, Mint soldier CC0, WRAD arms note CC0, OFL fonts, original generated textures/sounds; see README credits and `assets/models/LICENSE-*`.
+- First-person weapons/hands, rig/IK, reload/bolt choreography and animation clips, plus third-person weapon models, are derived from MIT-covered Riposte source/geometry/animation code (baked from its real JS). Riposte-excluded items (name/logo, music, Mixamo clips `clips.bin/json`, `HIT_SAMPLE`, non-cleared sounds) are NOT used.
+- Other assets: Mint soldier CC0, Quaternius weapon GLBs (legacy, no longer used at runtime) CC0, WRAD arms note CC0, OFL fonts, original generated textures/sounds; see README credits and `assets/models/LICENSE-*`.
 
 IMPORTANT GOTCHAS
 -----------------
 - Running Godot may rewrite `project.godot` and `.import` files or create `*.uid` files. Avoid committing accidental churn; restore unrelated `project.godot`/import diffs if only testing (`git checkout -- dockside07/project.godot ...`, remove untracked `*.uid`).
 - `.godot/` is local imported cache (gitignored) and is excluded from archives.
 - Software rendering (Mesa llvmpipe under Xvfb) is slow (~few FPS); use deterministic pose/capture scripts rather than timing-sensitive tests.
-- Sniper full scope hides `ads_root` at `ads_weight > 0.94` and hides IK arms/sleeves (they are under `sway_root`, not `ads_root`); the scope shader draws the lens over the 3D view. Keep this in mind when adding new viewmodel children.
-- HUD returns early while sniper `scope_alpha > 0.004`; only `_draw_scope()` is drawn then. Scope shader lives on CanvasLayer 0, HUD on default CanvasLayer 1.
-- `dockside07/assets/models/riposte_*.glb` are legacy baked hand meshes from earlier work, no longer used by `viewmodel.gd` (procedural `HandRig` is used instead).
+- Sniper full ADS: the baked `ads_idle` clip collapses the Riposte viewmodel (VM.holder hidden when scoped, encoded as zero-scale bone tracks); the scope shader draws the ocular housing/lens over CanvasLayer 0. Hidden spare mags/drop mags/shells also use zero-scale bone tracks — do not rely on Node3D visibility inside the SubViewport rigs.
+- Viewmodel rigs are large (~8-9 MB each) and textures are exported as PNGs under `assets/textures/riposte_*`; the baked `.res` scenes reference embedded textures/materials and need no `.import` step for `.res`/`.res` animation libraries.
+- `AnimationTree` BlendSpace1D parameter path is `parameters/loco/blend_position`; `AnimationNodeAnimation` clips are switched by assigning `node.animation` directly (parameter path is not exposed).
+- `dockside07/assets/models/riposte_*.glb` are legacy baked hand meshes from earlier work, no longer used by `viewmodel.gd`.
 - Archive rebuild recipe (max compression, no cache):
   `tar -cf - --exclude='.godot' --exclude='docs/screenshots' dockside07 | xz -9e -T1 -c > DOCKSIDE07_v7.tar.xz`

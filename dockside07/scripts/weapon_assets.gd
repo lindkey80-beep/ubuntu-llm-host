@@ -1,22 +1,20 @@
 extends RefCounted
-## Shared weapon table + GLB normaliser for DOCKSIDE 07.
+## Shared weapon table + model loader for DOCKSIDE 07.
 ##
-## The three CC0 Quaternius gun GLBs (pistol, AK-47, AWM sniper) all share the
-## same source layout: barrel along +X, up along +Y, modelled in raw units and
-## centered on the model origin.  `build_model()` rotates them so the barrel
-## points down -Z (Godot forward), scales them to a target length and shifts
-## them so the grip sits at the parent origin.  The same helper is used for the
-## first-person viewmodel, the third-person player and the bot's hand.
+## Third-person weapons are Riposte: Frontline models (M9, AK-47, L96A1; MIT,
+## Copyright (c) 2026 BenDBSS), baked from Riposte's procedural JS into
+## res://assets/models/riposte_w_<slot>.res with the barrel along -Z and the
+## origin at the right-hand grip (tools/build_riposte_viewmodel.gd).
 
 const WEAPONS := [
 	{
-		"id": "pistol", "name": "PISTOL", "short": "PST",
-		"model": "res://assets/models/pistol.glb",
-		"raw_len": 2.447, "raw_grip": Vector2(0.0, -0.12),
+		"id": "pistol", "name": "M9", "short": "M9",
+		"model": "res://assets/models/riposte_w_pistol.res",
+		"raw_len": 0.237764, "raw_grip": Vector2(0.0, -0.12),
 		"raw_sight": 0.71, "raw_muzzle": Vector2(2.10, 0.47),
-		"length": 0.33,
-		"mag": 12, "reserve": 60, "auto": false,
-		"interval": 0.19, "reload": 1.25,
+		"length": 0.237764,
+		"mag": 15, "reserve": 60, "auto": false,
+		"interval": 0.19, "reload": 1.3, "reload_empty": 1.583,
 		"damage": 14, "head": 32,
 		"ads_fov": 64.0, "scope": false,
 		"hip_pos": Vector3(0.215, -0.190, -0.50),
@@ -27,12 +25,12 @@ const WEAPONS := [
 	},
 	{
 		"id": "ak47", "name": "AK-47", "short": "AK",
-		"model": "res://assets/models/ak47.glb",
-		"raw_len": 5.422, "raw_grip": Vector2(1.0, -0.28),
+		"model": "res://assets/models/riposte_w_ak47.res",
+		"raw_len": 0.87899998, "raw_grip": Vector2(1.0, -0.28),
 		"raw_sight": 0.85, "raw_muzzle": Vector2(3.82, 0.69),
-		"length": 0.86,
+		"length": 0.87899998,
 		"mag": 30, "reserve": 90, "auto": true,
-		"interval": 0.105, "reload": 2.0,
+		"interval": 0.105, "reload": 2.25, "reload_empty": 2.7,
 		"damage": 14, "head": 32,
 		"ads_fov": 52.0, "scope": false,
 		"hip_pos": Vector3(0.300, -0.255, -0.58),
@@ -42,13 +40,13 @@ const WEAPONS := [
 		"kick": 1.0, "cam_kick": 0.026,
 	},
 	{
-		"id": "sniper", "name": "AWM SNIPER", "short": "AWM",
-		"model": "res://assets/models/sniper.glb",
-		"raw_len": 6.336, "raw_grip": Vector2(-0.15, 0.05),
+		"id": "sniper", "name": "L96A1", "short": "L96",
+		"model": "res://assets/models/riposte_w_sniper.res",
+		"raw_len": 1.22539997, "raw_grip": Vector2(-0.15, 0.05),
 		"raw_sight": 0.79, "raw_muzzle": Vector2(3.98, 0.56),
-		"length": 1.12,
+		"length": 1.22539997,
 		"mag": 5, "reserve": 25, "auto": false,
-		"interval": 1.15, "reload": 2.4,
+		"interval": 1.15, "reload": 2.7, "reload_empty": 3.067,
 		"damage": 70, "head": 150,
 		"ads_fov": 18.0, "scope": true,
 		"hip_pos": Vector3(0.270, -0.235, -0.60),
@@ -87,40 +85,30 @@ static func sight_height(w: Dictionary) -> float:
 
 
 static func muzzle_local(w: Dictionary) -> Vector3:
-	var s := scale_of(w)
-	return Vector3(
-		0.0,
-		(float(w.raw_muzzle.y) - w.raw_grip.y) * s,
-		-(float(w.raw_muzzle.x) - w.raw_grip.x) * s
-	)
+	var raw := Vector3.ZERO
+	match str(w.id):
+		"pistol": raw = Vector3(0.0, 0.0875, -0.2005)
+		"ak47": raw = Vector3(0.0, 0.082, -0.654)
+		"sniper": raw = Vector3(0.0, 0.099, -0.92)
+	return raw * (float(w.length) / float(w.raw_len))
 
 
-## Loads the GLB and returns a holder whose origin is the weapon grip,
-## whose barrel points along -Z and whose up axis is +Y.
+## Loads the baked Riposte weapon scene (barrel along -Z, origin at the grip),
+## scales it to a target length and returns a holder with a "Muzzle" marker.
 static func build_model(w: Dictionary, target_length := -1.0) -> Node3D:
-	var glb: Node3D = load(w.model).instantiate()
-	var length: float = target_length if target_length > 0.0 else float(w.length)
-	var s := length / float(w.raw_len)
-	glb.rotation.y = PI * 0.5
-	glb.scale = Vector3.ONE * s
-	glb.position = Vector3(0.0, -w.raw_grip.y * s, w.raw_grip.x * s)
 	var holder := Node3D.new()
 	holder.name = "Model"
-	holder.add_child(glb)
+	var res: PackedScene = load(str(w.model))
+	if res == null:
+		return holder
+	var m: Node3D = res.instantiate()
+	var raw_len: float = float(m.get_meta("raw_len", w.raw_len))
+	var length: float = target_length if target_length > 0.0 else float(w.length)
+	var s := length / maxf(raw_len, 0.001)
+	m.scale = Vector3.ONE * s
+	holder.add_child(m)
 	var muzzle := Marker3D.new()
 	muzzle.name = "Muzzle"
 	muzzle.position = muzzle_local(w) * (length / float(w.length))
 	holder.add_child(muzzle)
-	# softly tuned materials: keep the flat low-poly Quaternius palette but make
-	# metal read better under the bright arena sun.
-	for mi in glb.find_children("*", "MeshInstance3D", true, false):
-		var mesh_inst: MeshInstance3D = mi
-		for si in mesh_inst.mesh.get_surface_count():
-			var mat := mesh_inst.mesh.surface_get_material(si)
-			if mat is StandardMaterial3D:
-				var m: StandardMaterial3D = mat.duplicate()
-				m.roughness = clampf(m.roughness, 0.42, 0.78)
-				if m.albedo_color.get_luminance() > 0.5:
-					m.albedo_color = m.albedo_color.darkened(0.18)
-				mesh_inst.set_surface_override_material(si, m)
 	return holder

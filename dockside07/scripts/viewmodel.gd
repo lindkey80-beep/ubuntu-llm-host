@@ -1,25 +1,18 @@
 extends Node3D
 ## First-person weapon viewmodel for DOCKSIDE 07.
 ##
-## Hierarchy (all procedural, attached to the player camera):
-##   ViewModel
-##   ├─ Sway            script: mouse-look sway + position lead
-##   │  └─ Play         AnimationPlayer target: idle / walk / sprint / fire / reload / draw
-##   │     └─ Ads       script: hip → aim-down-sights pose blend
-##   │        └─ Mount  script: spring recoil kick
-##   │           ├─ Gun_pistol / Gun_ak47 / Gun_sniper
-##   │           │   ├─ Model (normalised GLB, origin at grip, barrel -Z)
-##   │           │   ├─ HandRig (articulated gloved right hand + fingers/thumb)
-##   │           │   └─ LeftSupport/LeftHand/HandRig (articulated support hand)
-##   │           └─ MuzzleFlash
-##   ├─ ArmR / ArmL (two-bone IK sleeves per weapon, under Sway)
-##   ├─ Movement Anim (pistol/ak47/sniper libraries)
-##   └─ ScopeLayer (full-screen optical scope overlay)
+## The hands, arms, weapons, rig and all animation clips are Riposte: Frontline's
+## own procedural models and choreography (MIT, Copyright (c) 2026 BenDBSS; see
+## assets/models/LICENSE-RIPOSTE-MIT.txt), baked from Riposte's real JS into Godot
+## Skeleton3D resources (res://assets/models/riposte_vm_<slot>.res and
+## res://assets/animations/riposte_<slot>_anims.res; pipeline:
+## tools/build_riposte_viewmodel.gd).
 ##
-## Hand poses, finger curls, grip frames and arm placement follow the procedural
-## hand rig in Riposte: Frontline (MIT, BenDBSS); see assets/models/LICENSE-RIPOSTE-MIT.txt.
-
-const WA = preload("res://scripts/weapon_assets.gd")
+## Rendering uses a dedicated transparent SubViewport drawn in a CanvasLayer with
+## layer = -1, so the world renders first, the viewmodel is composited in Riposte's
+## own camera space (FOV 58 -> 44), and the screen-space scope overlay (layer 0)
+## and HUD (layer 1) draw on top. The viewmodel world has its own Riposte
+## lighting (hemisphere/ambient, sun, muzzle flash light) and never clips walls.
 
 const SCOPE_SHADER := """
 shader_type canvas_item;
@@ -119,372 +112,269 @@ void fragment() {
 }
 """
 
-const HAND_ANCHORS := {
-	"pistol": {
-		"r_pos": Vector3(0.026, -0.018, 0.008),
-		"r_basis": Basis(Vector3(0, -1, 0), Vector3(0.878, 0, 0.479), Vector3(-0.479, 0, 0.878)),
-		"l_pos": Vector3(-0.022, -0.026, -0.008),
-		"l_basis": Basis(Vector3(0, 1, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1)),
-	},
-	"ak47": {
-		"r_pos": Vector3(0.026, -0.024, 0.010),
-		"r_basis": Basis(Vector3(0, -1, 0), Vector3(0.878, 0, 0.479), Vector3(-0.479, 0, 0.878)),
-		"l_pos": Vector3(-0.012, 0.090, -0.232),
-		"l_basis": Basis(Vector3(0, 0, -1), Vector3(0, -1, 0), Vector3(-1, 0, 0)),
-	},
-	"sniper": {
-		"r_pos": Vector3(0.026, -0.026, 0.010),
-		"r_basis": Basis(Vector3(0, -1, 0), Vector3(0.878, 0, 0.479), Vector3(-0.479, 0, 0.878)),
-		"l_pos": Vector3(-0.012, 0.060, -0.228),
-		"l_basis": Basis(Vector3(0, 0, -1), Vector3(0, -1, 0), Vector3(-1, 0, 0)),
-	},
-}
+const SLOT_BY_ID := {"pistol": "pistol", "ak47": "ak47", "sniper": "sniper"}
+const ADS_TIME := {"pistol": 0.123, "ak47": 0.22, "sniper": 0.317}
+const FOV_HIP := 58.0
+const FOV_ADS := 44.0
+const WALK_BLEND_SPEED := 5.6
+const SPRINT_BLEND_SPEED := 7.7
 
-
-class HandRig:
-	# Riposte skinned 16-bone hand (palm + 4 fingers x 3 phalanges + thumb metacarpal/proximal/distal).
-	# Hand-local frame: fingers -Z, back of hand +Y, thumb side = side * X (+1 left, -1 right).
-	const DIGIT_BONES := [
-		["IndexBase", "IndexMid", "IndexTip"],
-		["MiddleBase", "MiddleMid", "MiddleTip"],
-		["RingBase", "RingMid", "RingTip"],
-		["PinkyBase", "PinkyMid", "PinkyTip"],
-	]
-	const DIGIT_CONV := [0.0, 0.04, 0.09, 0.16]
-	const THUMB_DIR := Vector3(0.6, -0.05, -0.8)
-	const THUMB_NAIL := Vector3(0.9, 0.4, 0.15)
-
-	var root: Node3D
-	var side := 1
-	var skeleton: Skeleton3D
-	var digit_bones: Array = []
-	var thumb_meta := -1
-	var thumb_prox := -1
-	var thumb_dist := -1
-	var thumb_rest := Quaternion.IDENTITY
-	var phase := 0.0
-
-	func _init(parent: Node3D, p_side: int, mats: Dictionary) -> void:
-		side = p_side
-		root = Node3D.new()
-		root.name = "HandRig"
-		parent.add_child(root)
-		var path := "res://assets/models/fp_hand_%s.glb" % ("l" if side > 0 else "r")
-		var inst: Node3D = (load(path) as PackedScene).instantiate()
-		root.add_child(inst)
-		skeleton = inst.find_child("Skeleton3D", true, false) as Skeleton3D
-		var glove: Material = mats.glove
-		for mi in inst.find_children("*", "MeshInstance3D", true, false):
-			var mesh_inst: MeshInstance3D = mi
-			mesh_inst.material_override = glove
-			mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		digit_bones.clear()
-		for names in DIGIT_BONES:
-			var row: Array = []
-			for bone_name in names:
-				row.append(skeleton.find_bone(bone_name))
-			digit_bones.append(row)
-		thumb_meta = skeleton.find_bone("ThumbMeta")
-		thumb_prox = skeleton.find_bone("ThumbProx")
-		thumb_dist = skeleton.find_bone("ThumbDist")
-		thumb_rest = _thumb_rest_q(side)
-
-	func _thumb_rest_q(s: int) -> Quaternion:
-		var z := Vector3(-THUMB_DIR.x * s, -THUMB_DIR.y, -THUMB_DIR.z).normalized()
-		var y := Vector3(THUMB_NAIL.x * s, THUMB_NAIL.y, THUMB_NAIL.z)
-		y = (y - z * y.dot(z)).normalized()
-		var x := y.cross(z)
-		return Basis(x, y, z).get_rotation_quaternion()
-
-	func _thumb_q(T: Array) -> Quaternion:
-		var t2: float = float(T[2]) if T.size() > 2 else 0.0
-		var t3: float = float(T[3]) if T.size() > 3 else 0.0
-		var t4: float = float(T[4]) if T.size() > 4 else 0.0
-		var out := Quaternion(Vector3(0, 1, 0), t2 * side)
-		var d := Vector3(THUMB_DIR.x * side, THUMB_DIR.y, THUMB_DIR.z).normalized()
-		d = out * d
-		var axis := Vector3(0, 1, 0).cross(d)
-		if axis.length_squared() > 1e-8:
-			out = Quaternion(axis.normalized(), t3) * out
-		out = out * thumb_rest
-		out = out * Quaternion(Vector3(0, 0, 1), side * (0.5 * t2 + 0.3 * t3 + t4))
-		if T.size() > 7 and (float(T[5]) != 0.0 or float(T[6]) != 0.0 or float(T[7]) != 0.0):
-			var e := Quaternion(Vector3(1, 0, 0), float(T[5])) * Quaternion(Vector3(0, 1, 0), float(T[6]) * side) * Quaternion(Vector3(0, 0, 1), float(T[7]) * side)
-			out = e * out
-		return out
-
-	func set_pose(curls: Array, thumb: Array, spread := 0.0, press := 0.0, trig := 0.0) -> void:
-		for i in 4:
-			var F: Array = curls[i] if i < curls.size() else curls[curls.size() - 1]
-			var fl: float = clampf(float(F[0]) + trig * 0.22, -0.45 if i == 0 else -0.15, 1.6)
-			var yaw: float = ((1.5 - float(i)) * spread - float(DIGIT_CONV[i]) * maxf(0.0, fl)) * -float(side)
-			var bones: Array = digit_bones[i]
-			skeleton.set_bone_pose_rotation(bones[0], Quaternion(Vector3(1, 0, 0), -fl) * Quaternion(Vector3(0, 1, 0), yaw))
-			var mid: float = clampf(float(F[1]) + trig * 0.42, 0.0, 1.92)
-			skeleton.set_bone_pose_rotation(bones[1], Quaternion(Vector3(1, 0, 0), -mid))
-			var tip: float = clampf(minf(float(F[2]) + trig * 0.18, float(F[1]) + 0.1), 0.0, 1.4)
-			skeleton.set_bone_pose_rotation(bones[2], Quaternion(Vector3(1, 0, 0), -tip))
-		var T: Array = [0.0, 0.0, 0.0, 0.0, 0.0]
-		for s in mini(thumb.size(), 5):
-			T[s] = float(thumb[s])
-		skeleton.set_bone_pose_rotation(thumb_meta, _thumb_q(T))
-		skeleton.set_bone_pose_rotation(thumb_prox, Quaternion(Vector3(1, 0, 0), -float(T[0]) - press * 0.3))
-		skeleton.set_bone_pose_rotation(thumb_dist, Quaternion(Vector3(1, 0, 0), -float(T[1]) - press * 0.45))
-
-
-var sway_root: Node3D
-var play_root: Node3D
-var ads_root: Node3D
-var mount_root: Node3D
-var anim: AnimationPlayer
-var flash_root: Node3D
-var flash_light: OmniLight3D
-var holders := {}
-var muzzles := {}
-var hand_rigs := {}
-var arms := {}
 var weapon := "pistol"
 var ads_target := false
 var ads_weight := 0.0
-var _sway := Vector2.ZERO
-var _sway_target := Vector2.ZERO
-var _recoil := Vector3.ZERO
-var _recoil_vel := Vector3.ZERO
-var _flash_t := 0.0
-var _clip := "idle"
+var team := "ALPHA"
+
+var _layer: CanvasLayer
+var _container: SubViewportContainer
+var _viewport: SubViewport
+var _world: Node3D
+var _cam: Camera3D
+var _sun: DirectionalLight3D
+var _flash_light: OmniLight3D
+var _rigs := {}
+var _rig: Dictionary = {}
 var _oneshot := ""
-var _want_clip := "idle"
-var _speed := 0.0
-var _grounded := true
-var _glove_mat: StandardMaterial3D
-var _sleeve_mat: StandardMaterial3D
-var _team_mat: StandardMaterial3D
-var _flash_scale := 1.0
-var _weapon_index := 0
-var _time := 0.0
-var _trigger_pulse := 0.0
+var _oneshot_is_fire := false
+var _flash_t := 0.0
+var _flash_t0 := 0.05
+var _flash_energy := 0.0
+var _flash_roll := 0.0
+var _flash_root: Node3D
+var _flash_planes: Array[MeshInstance3D] = []
+var _flash_mat_f: StandardMaterial3D
+var _flash_mat_s: StandardMaterial3D
 var _scope_layer: CanvasLayer
 var _scope_rect: ColorRect
 var _scope_mat: ShaderMaterial
 var _scope_strength := 0.0
 var _scope_kick := 0.0
-const ARM_LU := 0.34
-const ARM_LF := 0.33
-const ARM_REACH := 0.965
-const ARM_MINLEN := 0.235
-const WRIST_OFF := 0.056
+var _aim_block := 0.0
 
 
 func setup() -> void:
-	sway_root = Node3D.new()
-	sway_root.name = "Sway"
-	add_child(sway_root)
-	play_root = Node3D.new()
-	play_root.name = "Play"
-	sway_root.add_child(play_root)
-	ads_root = Node3D.new()
-	ads_root.name = "Ads"
-	play_root.add_child(ads_root)
-	mount_root = Node3D.new()
-	mount_root.name = "Mount"
-	ads_root.add_child(mount_root)
+	# --- viewmodel rendering layer (below scope overlay layer=0 and HUD layer=1) ---
+	_layer = CanvasLayer.new()
+	_layer.name = "ViewmodelLayer"
+	_layer.layer = -1
+	add_child(_layer)
+	_container = SubViewportContainer.new()
+	_container.name = "ViewmodelViewport"
+	_container.stretch = true
+	_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_container.anchor_right = 1.0
+	_container.anchor_bottom = 1.0
+	_layer.add_child(_container)
 
-	# FP gear atlas: Assault poly camo on the sleeves, knit/synthetic tiles on
-	# gloves, cuffs and palms (Riposte MIT recipe, baked by gen_fp_gear_textures.py).
-	var gear_albedo: Texture2D = load("res://assets/textures/fp_gear_albedo.png")
-	var gear_normal: Texture2D = load("res://assets/textures/fp_gear_normal.png")
-	_glove_mat = _mat(Color("#33362d"), 0.88)
-	_glove_mat.albedo_texture = gear_albedo
-	_glove_mat.vertex_color_use_as_albedo = true
-	_glove_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_glove_mat.metallic_specular = 0.20
-	_glove_mat.normal_enabled = true
-	_glove_mat.normal_texture = gear_normal
-	_glove_mat.normal_scale = 0.38
-	_sleeve_mat = _mat(Color(0.80, 0.82, 0.72), 0.94)
-	_sleeve_mat.albedo_texture = gear_albedo
-	_sleeve_mat.vertex_color_use_as_albedo = true
-	_sleeve_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_sleeve_mat.metallic_specular = 0.10
-	_sleeve_mat.normal_enabled = true
-	_sleeve_mat.normal_texture = gear_normal
-	_sleeve_mat.normal_scale = 0.45
-	_team_mat = _mat(WA.TEAM_COLORS.ALPHA.main, 0.90)
+	_viewport = SubViewport.new()
+	_viewport.name = "Viewport"
+	_viewport.own_world_3d = true
+	_viewport.transparent_bg = true
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_viewport.msaa_3d = Viewport.MSAA_2X
+	_viewport.handle_input_locally = false
+	_viewport.size = Vector2i(1280, 720)
+	_container.add_child(_viewport)
 
-	for w in WA.WEAPONS:
-		_build_gun(w)
+	_world = Node3D.new()
+	_world.name = "World"
+	_viewport.add_child(_world)
 
-	_build_flash()
+	_cam = Camera3D.new()
+	_cam.name = "VmCamera"
+	_cam.current = true
+	_cam.fov = FOV_HIP
+	_cam.near = 0.01
+	_cam.far = 30.0
+	_world.add_child(_cam)
+
+	# Riposte vmScene lighting: hemi(0xc6d6f0, 0x6a5038, 0.75) + sun(0xffcf9a, 2.3) + flash point light + sky reflections
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#8a8c96")
+	env.ambient_light_energy = 0.62
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	var sky := Sky.new()
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("#8798b8")
+	sky_mat.sky_horizon_color = Color("#b8c2cf")
+	sky_mat.ground_bottom_color = Color("#5c4c3c")
+	sky_mat.ground_horizon_color = Color("#8f7e6c")
+	sky_mat.sun_angle_max = 0.0
+	sky_mat.sun_curve = 0.0
+	sky_mat.use_debanding = false
+	sky.sky_material = sky_mat
+	env.sky = sky
+	var we := WorldEnvironment.new()
+	we.environment = env
+	_world.add_child(we)
+
+	_sun = DirectionalLight3D.new()
+	_sun.name = "VmSun"
+	_sun.light_color = Color("#ffcf9a")
+	_sun.light_energy = 2.3
+	_sun.shadow_enabled = false
+	_world.add_child(_sun)
+	var sun_dir := Vector3(-0.62, 0.34, 0.5).normalized()
+	_sun.look_at_from_position(-sun_dir * 5.0, Vector3.ZERO, Vector3.UP)
+
+	_flash_light = OmniLight3D.new()
+	_flash_light.name = "VmFlashLight"
+	_flash_light.light_color = Color("#ffa850")
+	_flash_light.light_energy = 0.0
+	_flash_light.omni_range = 3.0
+	_flash_light.position = Vector3(0.1, 0.0, -0.9)
+	_world.add_child(_flash_light)
+
+	# muzzle flash (Riposte rosace + two crossed side tongues, additive)
+	_flash_root = Node3D.new()
+	_flash_root.name = "MuzzleFlash"
+	_flash_root.visible = false
+	_world.add_child(_flash_root)
+	var tex_f := _load_tex("res://assets/textures/riposte_flashF.png")
+	var tex_s := _load_tex("res://assets/textures/riposte_flashS.png")
+	_flash_mat_f = _flash_material(tex_f)
+	_flash_mat_s = _flash_material(tex_s)
+	var face := MeshInstance3D.new()
+	var qf := QuadMesh.new()
+	qf.size = Vector2(0.18, 0.18)
+	face.mesh = qf
+	face.material_override = _flash_mat_f
+	face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	face.custom_aabb = AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
+	_flash_root.add_child(face)
+	_flash_planes.append(face)
+	for i in 2:
+		var side := MeshInstance3D.new()
+		var qs := QuadMesh.new()
+		qs.size = Vector2(0.17, 0.5)
+		qs.center_offset = Vector3(0.0, 0.215, 0.0)
+		side.mesh = qs
+		side.material_override = _flash_mat_s
+		side.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		side.custom_aabb = AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
+		side.basis = Basis(Vector3(0, 0, 1), i * PI * 0.5) * Basis(Vector3(1, 0, 0), -PI * 0.5)
+		_flash_root.add_child(side)
+		_flash_planes.append(side)
+
+	# preload all three Riposte viewmodel rigs
+	for id in ["pistol", "ak47", "sniper"]:
+		_load_rig(id)
 	_build_scope_overlay()
-
-	anim = AnimationPlayer.new()
-	anim.name = "Anim"
-	anim.root_node = NodePath("../Sway")
-	add_child(anim)
-	for w in WA.WEAPONS:
-		var path := "res://assets/animations/%s_anims.tres" % w.id
-		var lib: AnimationLibrary = load(path)
-		if lib:
-			anim.add_animation_library(w.id, lib)
-	anim.animation_finished.connect(_on_anim_finished)
 	set_weapon("pistol", false)
+	set_process(true)
 
 
-func _mat(c: Color, rough := 0.85) -> StandardMaterial3D:
+func _load_tex(path: String) -> Texture2D:
+	var t: Texture2D = load(path)
+	if t != null:
+		return t
+	var img := Image.load_from_file(ProjectSettings.globalize_path(path))
+	if img == null:
+		return null
+	return ImageTexture.create_from_image(img)
+
+
+func _flash_material(tex: Texture2D) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_color = c
-	m.roughness = rough
-	m.metallic = 0.0
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	m.albedo_texture = tex
+	m.albedo_color = Color(1.0, 0.93, 0.85, 1.0)
+	m.uv1_scale = Vector3(0.5, 0.5, 1.0)
 	return m
 
 
-func _no_shadow(mi: MeshInstance3D) -> void:
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+func _load_rig(id: String) -> void:
+	var slot: String = SLOT_BY_ID.get(id, "pistol")
+	var scene: PackedScene = load("res://assets/models/riposte_vm_%s.res" % slot)
+	if scene == null:
+		return
+	var root: Node3D = scene.instantiate()
+	root.name = "Rig_" + slot
+	root.visible = false
+	_world.add_child(root)
+	var sk: Skeleton3D = root.get_node("Skeleton3D")
+	var lib: AnimationLibrary = load("res://assets/animations/riposte_%s_anims.res" % slot)
+	var ap := AnimationPlayer.new()
+	ap.name = "AnimPlayer"
+	ap.root_node = NodePath("..")
+	root.add_child(ap)
+	ap.add_animation_library("", lib)
 
+	var bt := AnimationNodeBlendTree.new()
+	var loco := AnimationNodeBlendSpace1D.new()
+	loco.min_space = 0.0
+	loco.max_space = SPRINT_BLEND_SPEED
+	loco.snap = 0.05
+	bt.add_node("loco", loco)
+	var a_idle := _anim_node("idle")
+	var a_walk := _anim_node("walk")
+	var a_sprint := _anim_node("sprint")
+	var a_ads := _anim_node("ads_idle")
+	bt.add_node("a_idle", a_idle)
+	bt.add_node("a_walk", a_walk)
+	bt.add_node("a_sprint", a_sprint)
+	bt.add_node("a_ads", a_ads)
+	loco.add_blend_point(a_idle, 0.0, -1, &"idle")
+	loco.add_blend_point(a_walk, WALK_BLEND_SPEED, -1, &"walk")
+	loco.add_blend_point(a_sprint, SPRINT_BLEND_SPEED, -1, &"sprint")
 
-## Skinned Riposte sleeve + glove cuff (5-bone chain, deformed in _update_arm).
-func _build_arm(side: int, mats: Dictionary) -> Dictionary:
-	var path := "res://assets/models/fp_arm_%s.glb" % ("l" if side > 0 else "r")
-	var root: Node3D = (load(path) as PackedScene).instantiate()
-	root.name = "Arm_L" if side > 0 else "Arm_R"
-	sway_root.add_child(root)
-	var skel := root.find_child("Skeleton3D", true, false) as Skeleton3D
-	for mi in root.find_children("*", "MeshInstance3D", true, false):
-		var mesh_inst: MeshInstance3D = mi
-		mesh_inst.material_override = mats.sleeve if mesh_inst.name == "SleeveMesh" else mats.glove
-		_no_shadow(mesh_inst)
-	var bone_names := ["Up", "Elbow", "Fore", "Twist", "Wrist", "Hand"]
-	var bones: Array = []
-	for bone_name in bone_names:
-		bones.append(skel.find_bone(bone_name))
-	return {
-		"root": root, "skel": skel, "bones": bones, "side": side,
-		"last_n": Vector3(-1, 0, 0),
+	bt.add_node("blend_ads", AnimationNodeBlend2.new())
+	bt.connect_node("blend_ads", 0, "loco")
+	bt.connect_node("blend_ads", 1, "a_ads")
+
+	var shot := _anim_node("idle")
+	bt.add_node("a_shot", shot)
+	var oneshot_node := AnimationNodeOneShot.new()
+	oneshot_node.fadein_time = 0.07
+	oneshot_node.fadeout_time = 0.16
+	oneshot_node.mix_mode = AnimationNodeOneShot.MIX_MODE_BLEND
+	bt.add_node("oneshot", oneshot_node)
+	bt.connect_node("oneshot", 0, "blend_ads")
+	bt.connect_node("oneshot", 1, "a_shot")
+
+	var fire_node := _anim_node("fire")
+	bt.add_node("a_fire", fire_node)
+	var fire_oneshot := AnimationNodeOneShot.new()
+	fire_oneshot.fadein_time = 0.0
+	fire_oneshot.fadeout_time = 0.08
+	fire_oneshot.mix_mode = AnimationNodeOneShot.MIX_MODE_BLEND
+	bt.add_node("fire", fire_oneshot)
+	bt.connect_node("fire", 0, "oneshot")
+	bt.connect_node("fire", 1, "a_fire")
+	bt.connect_node("output", 0, "fire")
+
+	var tree := AnimationTree.new()
+	tree.name = "AnimTree"
+	tree.tree_root = bt
+	tree.anim_player = NodePath("../AnimPlayer")
+	root.add_child(tree)
+	tree.active = true
+	tree.set("parameters/blend_ads/blend_amount", 0.0)
+	tree.set("parameters/loco/blend_position", 0.0)
+	tree.set("parameters/oneshot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
+	tree.set("parameters/fire/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
+
+	_rigs[id] = {
+		"root": root, "sk": sk, "tree": tree, "bt": bt, "ap": ap, "lib": lib,
+		"shot_node": shot, "fire_node": fire_node,
+		"oneshot_node": oneshot_node, "fire_oneshot": fire_oneshot,
+		"muzzle_bone": int(root.get_meta("muzzle_bone", 0)),
+		"muzzle": Node3D.new(),
 	}
+	(_rigs[id]["muzzle"] as Node3D).name = "MuzzleBoneRef"
 
 
-func _build_gun(w: Dictionary) -> void:
-	var holder := Node3D.new()
-	holder.name = "Gun_%s" % w.id
-	holder.position = w.hip_pos
-	holder.rotation = w.hip_rot
-	mount_root.add_child(holder)
-	holders[w.id] = holder
-
-	var model := WA.build_model(w)
-	holder.add_child(model)
-	var mz: Node3D = model.get_node_or_null("Muzzle")
-	if mz:
-		muzzles[w.id] = mz
-
-	var anchors: Dictionary = HAND_ANCHORS.get(w.id, HAND_ANCHORS["pistol"])
-	var mats := {"glove": _glove_mat, "sleeve": _sleeve_mat}
-	# --- right hand (trigger hand) ---
-	var r_rig := HandRig.new(holder, -1, mats)
-	r_rig.root.name = "RightHand"
-	r_rig.root.position = anchors.r_pos
-	r_rig.root.basis = anchors.r_basis
-
-	# --- left hand (support hand, animated off-hand layer) ---
-	var left_support := Node3D.new()
-	left_support.name = "LeftSupport"
-	left_support.position = anchors.l_pos
-	holder.add_child(left_support)
-	var left_hand := Node3D.new()
-	left_hand.name = "LeftHand"
-	left_support.add_child(left_hand)
-	var l_rig := HandRig.new(left_hand, 1, mats)
-	l_rig.root.name = "LeftHandRig"
-	l_rig.root.position = Vector3.ZERO
-	l_rig.root.basis = anchors.l_basis
-
-	hand_rigs[w.id] = {"r": r_rig, "l": l_rig}
-	var arm_r := _build_arm(-1, mats)
-	arm_r["shoulder"] = Vector3(0.20, -0.24, 0.02)
-	arm_r["pole"] = Vector3(0.70, -0.85, 0.10)
-	arm_r["rig"] = r_rig
-	var arm_l := _build_arm(1, mats)
-	arm_l["shoulder"] = Vector3(-0.20, -0.24, 0.02)
-	arm_l["pole"] = Vector3(-0.60, -0.85, 0.12)
-	arm_l["rig"] = l_rig
-	arms[w.id] = {"r": arm_r, "l": arm_l}
-	_set_hand_base_pose(w.id)
-
-
-func _hand_curl_base(id: String, is_left: bool) -> Dictionary:
-	# Finger flexions and thumb chains come from Riposte's MIT hand poses (ptrig/psup/trigger/support).
-	if is_left:
-		if id == "pistol":
-			return {
-				"c": [[1.15, 1.25, 0.85], [1.25, 1.35, 0.90], [1.25, 1.35, 0.90], [1.25, 1.35, 0.90]],
-				"t": [0.45, 0.0, 0.2, 0.34, -1.5], "spread": 0.0,
-			}
-		return {
-			"c": [[0.85, 1.0, 0.7], [1.0, 1.15, 0.75], [1.0, 1.15, 0.75], [1.1, 1.2, 0.8]],
-			"t": [0.1, 0.1, 0.3, 0.9, 0.0], "spread": 0.0,
-		}
-	if id == "pistol":
-		return {
-			"c": [[0.30, 0.55, 0.30], [1.35, 1.55, 1.0], [1.35, 1.55, 1.0], [1.35, 1.55, 1.0]],
-			"t": [0.42, 0.63, 0.335, 1.04, -2.5], "spread": 0.0,
-		}
-	return {
-		"c": [[0.32, 0.50, 0.30], [1.3, 1.5, 0.95], [1.3, 1.5, 0.95], [1.3, 1.5, 0.95]],
-		"t": [0.28, 0.86, 1.4, 0.94, 2.05], "spread": 0.0,
-	}
-
-
-func _set_hand_base_pose(id: String) -> void:
-	var hr: Dictionary = hand_rigs[id]
-	var rb := _hand_curl_base(id, false)
-	(hr.r as HandRig).set_pose(rb.c, rb.t, rb.spread)
-	var lb := _hand_curl_base(id, true)
-	(hr.l as HandRig).set_pose(lb.c, lb.t, lb.spread)
-
-
-func _build_flash() -> void:
-	flash_root = Node3D.new()
-	flash_root.name = "MuzzleFlash"
-	flash_root.visible = false
-	mount_root.add_child(flash_root)
-	var mat_y := StandardMaterial3D.new()
-	mat_y.albedo_color = Color("#ffe07a")
-	mat_y.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat_y.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat_y.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat_y.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat_y.no_depth_test = false
-	var mat_o := mat_y.duplicate()
-	mat_o.albedo_color = Color(1.0, 0.55, 0.18, 0.85)
-	for i in 2:
-		var q := MeshInstance3D.new()
-		var pm := QuadMesh.new()
-		pm.size = Vector2(0.26, 0.26)
-		pm.material = mat_o if i == 0 else mat_y
-		q.mesh = pm
-		q.rotation.z = i * PI * 0.25
-		q.rotation.y = i * PI * 0.5
-		_no_shadow(q)
-		flash_root.add_child(q)
-	var core := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.030
-	sm.height = 0.060
-	sm.radial_segments = 8
-	sm.rings = 4
-	var core_mat := mat_y.duplicate()
-	core_mat.albedo_color = Color("#fff3c4")
-	sm.material = core_mat
-	core.mesh = sm
-	_no_shadow(core)
-	flash_root.add_child(core)
-	flash_light = OmniLight3D.new()
-	flash_light.light_color = Color("#ffd58a")
-	flash_light.light_energy = 2.4
-	flash_light.omni_range = 4.0
-	flash_light.omni_attenuation = 1.6
-	flash_light.position = Vector3.ZERO
-	flash_root.add_child(flash_light)
+func _anim_node(clip: String) -> AnimationNodeAnimation:
+	var n := AnimationNodeAnimation.new()
+	n.animation = StringName(clip)
+	return n
 
 
 func _build_scope_overlay() -> void:
@@ -507,7 +397,6 @@ func _build_scope_overlay() -> void:
 	_scope_rect.material = _scope_mat
 	_scope_layer.add_child(_scope_rect)
 	_scope_layer.visible = false
-	# make sure the color rect fills the viewport after it enters the tree
 	_scope_rect.anchor_right = 1.0
 	_scope_rect.anchor_bottom = 1.0
 	_scope_rect.offset_left = 0.0
@@ -516,345 +405,204 @@ func _build_scope_overlay() -> void:
 	_scope_rect.offset_bottom = 0.0
 
 
-func set_team(team: String) -> void:
-	var tc: Dictionary = WA.TEAM_COLORS.get(team, WA.TEAM_COLORS.ALPHA)
-	if _team_mat:
-		_team_mat.albedo_color = tc.main
+func set_team(t: String) -> void:
+	team = t
 
 
 func set_weapon(id: String, animate := true) -> void:
+	if not SLOT_BY_ID.has(id):
+		return
+	if _rigs.is_empty():
+		return
+	var changed := id != weapon
 	weapon = id
-	for k in holders:
-		holders[k].visible = k == weapon
-	for k in arms:
-		var pair: Dictionary = arms[k]
-		var on: bool = k == weapon
-		pair["r"]["root"].visible = on
-		pair["l"]["root"].visible = on
-	ads_target = false
+	if _rig.has("root"):
+		var old_root: Node3D = _rig["root"]
+		old_root.visible = false
+		var old_tree: AnimationTree = _rig["tree"]
+		old_tree.active = false
+	_rig = _rigs[id]
+	var root: Node3D = _rig["root"]
+	root.visible = true
+	var tree: AnimationTree = _rig["tree"]
+	tree.active = true
+	_oneshot = ""
+	_aim_block = 0.0
 	ads_weight = 0.0
-	ads_root.position = Vector3.ZERO
-	ads_root.rotation = Vector3.ZERO
-	ads_root.visible = true
 	_flash_t = 0.0
-	flash_root.visible = false
-	_clip = "idle"
-	_want_clip = "idle"
-	_oneshot = "draw" if animate else ""
-	anim.play("%s/%s" % [weapon, "draw" if animate else "idle"], 0.0)
-	anim.speed_scale = 1.0
-	_scope_strength = 0.0
-	_scope_kick = 0.0
-	_scope_layer.visible = false
-	_set_hand_base_pose(weapon)
+	if animate and changed:
+		play_draw()
+	elif animate:
+		play_draw()
+	else:
+		# reset to idle pose
+		tree.set("parameters/oneshot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
+		tree.set("parameters/fire/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
+		tree.set("parameters/loco/blend_position", 0.0)
+		tree.set("parameters/blend_ads/blend_amount", 0.0)
+		tree.advance(0.0)
 
 
 func ads_eased() -> float:
-	return ads_weight * ads_weight * (3.0 - 2.0 * ads_weight)
+	return smoothstep(0.0, 1.0, ads_weight)
 
 
-func add_look(amount: Vector2) -> void:
-	_sway_target += Vector2(-amount.x, -amount.y) * 55.0
-	_sway_target = _sway_target.clamp(Vector2(-5.0, -5.0), Vector2(5.0, 5.0))
+func add_look(_amount: Vector2) -> void:
+	pass
 
 
-func kick(strength: float) -> void:
-	_recoil_vel += Vector3(randf_range(-0.22, 0.22) * strength, 0.62 * strength, 0.55 * strength)
-	if weapon == "sniper":
-		_scope_kick = maxf(_scope_kick, 0.55 + 0.25 * strength)
-	_trigger_pulse = 1.0
+func kick(_strength: float) -> void:
+	# Recoil is baked into the Riposte fire / ads_fire clips.
+	pass
 
 
 func trigger_flash() -> void:
-	if not muzzles.has(weapon):
-		return
-	var mz: Node3D = muzzles[weapon]
-	flash_root.position = mount_root.to_local(mz.global_position)
-	_flash_scale = 0.62 if weapon == "pistol" else (1.05 if weapon == "sniper" else 0.82)
-	flash_root.scale = Vector3.ONE * _flash_scale
-	flash_root.rotation.z = randf() * TAU
-	flash_root.visible = true
-	_flash_t = 0.055
+	_flash_t0 = 0.065 if weapon == "sniper" else 0.05
+	_flash_t = _flash_t0
+	_flash_energy = 4.5
+	_flash_roll = randf() * TAU
+	if _flash_mat_f:
+		_flash_mat_f.uv1_offset = Vector3(float(randi() % 2) * 0.5, float(randi() % 2) * 0.5, 0.0)
+	if _flash_mat_s:
+		var side_col := float(randi() % 2) * 0.5
+		_flash_mat_s.uv1_offset = Vector3(side_col, float(randi() % 2) * 0.5, 0.0)
+	_flash_root.visible = true
 
 
 func muzzle_position() -> Vector3:
-	if muzzles.has(weapon):
-		var mz: Node3D = muzzles[weapon]
-		if is_instance_valid(mz):
-			return mz.global_position
-	return global_position
+	if _rig.is_empty():
+		return global_position
+	var mz: Vector3 = _rig["muzzle"].position
+	return global_transform * mz
 
 
 func is_reloading() -> bool:
-	return _oneshot == "reload"
+	return _oneshot == "reload" or _oneshot == "reload_empty"
 
 
 func play_fire() -> void:
-	_oneshot = "fire"
-	_trigger_pulse = 1.0
-	var full := "%s/fire" % weapon
-	if anim.current_animation == full:
-		anim.seek(0.0, true)
-	else:
-		anim.play(full, 0.03)
+	if _rig.is_empty():
+		return
+	var tree: AnimationTree = _rig["tree"]
+	if weapon == "sniper":
+		_scope_kick = 1.0
+		_start_oneshot("bolt_cycle", 0.04, 0.14, 0.05)
+		return
+	var clip := "ads_fire" if ads_weight > 0.5 else "fire"
+	var node: AnimationNodeAnimation = _rig["fire_node"]
+	node.animation = StringName(clip)
+	var fo: AnimationNodeOneShot = _rig["fire_oneshot"]
+	fo.fadein_time = 0.0
+	fo.fadeout_time = 0.08
+	tree.set("parameters/fire/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	_oneshot_is_fire = true
 
 
-func play_reload() -> void:
-	_oneshot = "reload"
-	anim.play("%s/reload" % weapon, 0.10)
+func play_reload(empty := false) -> void:
+	if _rig.is_empty():
+		return
+	var clip := "reload_empty" if empty else "reload"
+	_start_oneshot(clip, 0.08, 0.2, 0.05)
 
 
 func play_draw() -> void:
-	_oneshot = "draw"
-	anim.play("%s/draw" % weapon, 0.0)
+	if _rig.is_empty():
+		return
+	_start_oneshot("draw", 0.05, 0.16, 0.03)
 
 
-func _on_anim_finished(full: String) -> void:
-	var clip := full
-	var slash := full.find("/")
-	if slash >= 0:
-		clip = full.substr(slash + 1)
-	if clip == _oneshot:
-		_oneshot = ""
-		_resume_locomotion()
-
-
-func _resume_locomotion() -> void:
-	var want := _want_clip
-	_clip = want
-	_oneshot = ""
-	anim.speed_scale = 1.0
-	anim.play("%s/%s" % [weapon, want], 0.16)
+func _start_oneshot(clip: String, fade_in: float, fade_out: float, fade_speed: float) -> void:
+	var tree: AnimationTree = _rig["tree"]
+	var lib: AnimationLibrary = _rig["lib"]
+	if not lib.has_animation(clip):
+		return
+	var node: AnimationNodeAnimation = _rig["shot_node"]
+	node.animation = StringName(clip)
+	var osn: AnimationNodeOneShot = _rig["oneshot_node"]
+	osn.fadein_time = fade_in
+	osn.fadeout_time = fade_out
+	tree.set("parameters/oneshot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	_oneshot = clip
+	_oneshot_is_fire = false
+	var dur: float = lib.get_animation(clip).length
+	_aim_block = maxf(dur * 0.85, 0.12) if (clip == "reload" or clip == "reload_empty" or clip == "bolt_cycle") else dur * 0.6
 
 
 func _process(delta: float) -> void:
-	# CanvasLayer does not inherit Node3D visibility: keep the scope overlay in sync.
-	# Also settle ADS state while the viewmodel is hidden (third-person/free-cam)
-	# so the HUD scope overlay cannot linger after leaving first person.
-	if not visible or not is_visible_in_tree():
-		ads_weight = move_toward(ads_weight, 0.0, delta * 12.0)
-		_scope_strength = 0.0
-		_scope_kick = 0.0
-		if _scope_mat:
-			_scope_mat.set_shader_parameter("strength", 0.0)
-		if _scope_layer and _scope_layer.visible:
+	var shown := is_visible_in_tree()
+	if _container:
+		_container.visible = shown
+	if not shown:
+		if _scope_layer:
 			_scope_layer.visible = false
-	elif _scope_layer and _scope_strength > 0.004:
-		_scope_layer.visible = true
-
-
-func _smooth_sine(t: float) -> float:
-	return t * t * (3.0 - 2.0 * t)
-
-
-func _animate_hands(delta: float, aw: float) -> void:
-	_time += delta
-	_trigger_pulse = maxf(_trigger_pulse - delta * 7.5, 0.0)
-	var hr: Dictionary = hand_rigs.get(weapon, {})
-	if hr.is_empty():
 		return
-	var r_rig: HandRig = hr.r
-	var l_rig: HandRig = hr.l
-	var rb := _hand_curl_base(weapon, false)
-	var lb := _hand_curl_base(weapon, true)
-	var breathe := sin(_time * 1.35) * 0.018 + sin(_time * 2.1 + 0.7) * 0.008
-	var rc: Array = []
-	for i in 4:
-		var src: Array = rb.c[i]
-		rc.append([float(src[0]) + breathe * 0.5, float(src[1]) + breathe * 0.4, float(src[2]) + breathe * 0.3])
-	var rt: Array = []
-	var rbt: Array = rb.t
-	for s in 5:
-		rt.append(float(rbt[s]) + (breathe * 0.25 if s < 2 else 0.0))
-	r_rig.set_pose(rc, rt, rb.spread, 0.0, _trigger_pulse)
-
-	# left hand: opens to reach magazines on reloads, relaxes during draw
-	var open_k := 0.0
-	var clip_len := maxf(anim.current_animation_length, 0.001)
-	var clip_pos := anim.current_animation_position
-	if _oneshot == "reload" and anim.current_animation.begins_with("%s/" % weapon):
-		var u := clampf(clip_pos / clip_len, 0.0, 1.0)
-		open_k = _smooth_sine(clampf(u / 0.18, 0.0, 1.0)) * (1.0 - _smooth_sine(clampf((u - 0.42) / 0.22, 0.0, 1.0)))
-	elif _oneshot == "draw" and anim.current_animation.begins_with("%s/" % weapon):
-		var u2 := clampf(clip_pos / clip_len, 0.0, 1.0)
-		open_k = 1.0 - _smooth_sine(clampf(u2 / 0.45, 0.0, 1.0))
-	elif _oneshot == "fire" and weapon == "sniper":
-		var u3 := clampf(clip_pos / clip_len, 0.0, 1.0)
-		open_k = 0.35 * _smooth_sine(clampf((u3 - 0.35) / 0.2, 0.0, 1.0)) * (1.0 - _smooth_sine(clampf((u3 - 0.78) / 0.15, 0.0, 1.0)))
-	var relax := 1.0 - 0.82 * open_k + breathe
-	var lc: Array = []
-	for i in 4:
-		var ls: Array = lb.c[i]
-		lc.append([float(ls[0]) * relax, float(ls[1]) * relax, float(ls[2]) * relax])
-	var lt: Array = []
-	var lbt: Array = lb.t
-	for s in 5:
-		lt.append(float(lbt[s]) * (1.0 - 0.45 * open_k) + (breathe * 0.25 if s < 2 else 0.0))
-	l_rig.set_pose(lc, lt, lb.spread + open_k * 0.6)
-
-
-func _update_arms(id: String) -> void:
-	var pair: Dictionary = arms.get(id, {})
-	if pair.is_empty():
+	if _rig.is_empty():
 		return
-	var show: bool = ads_root.visible
-	pair["r"]["root"].visible = show
-	pair["l"]["root"].visible = show
-	if not show:
-		return
-	var aw := ads_eased()
-	var shoulder_shift := Vector3(0.0, 0.015 * aw, -0.045 * aw)
-	_update_arm(pair.r, shoulder_shift)
-	_update_arm(pair.l, shoulder_shift)
 
+	# one-shot timers (reload / draw / bolt_reload) keep ADS out until done
+	if _aim_block > 0.0:
+		_aim_block = maxf(_aim_block - delta, 0.0)
+		if _aim_block <= 0.0:
+			_oneshot = ""
 
-func _update_arm(arm: Dictionary, shoulder_shift: Vector3) -> void:
-	var rig: HandRig = arm["rig"]
-	var local_xf: Transform3D = sway_root.global_transform.affine_inverse() * rig.root.global_transform
-	var H: Vector3 = local_xf.origin
-	var Qh: Quaternion = local_xf.basis.orthonormalized().get_rotation_quaternion()
-	# Wrist joint sits 5.6 cm behind the palm origin along the hand's +Z axis.
-	var W: Vector3 = H + Qh * Vector3(0.0, 0.0, WRIST_OFF)
-	var S0: Vector3 = (arm["shoulder"] as Vector3) + shoulder_shift
-	var pole: Vector3 = S0 + (arm["pole"] as Vector3)
-	var side: int = int(arm["side"])
-	var d := W - S0
-	var dist := d.length()
-	if dist < 0.001:
-		return
-	var dir := d / dist
-	# Riposte elbowAt: scapula slides forward/back to keep the arm within its anatomical reach.
-	var oS := S0
-	var max_len := (ARM_LU + ARM_LF) * ARM_REACH
-	if dist > max_len:
-		oS += dir * (dist - max_len)
-		dist = max_len
-	elif dist < ARM_MINLEN:
-		oS += dir * (dist - ARM_MINLEN)
-		dist = ARM_MINLEN
-	var cos_a := clampf((ARM_LU * ARM_LU + dist * dist - ARM_LF * ARM_LF) / (2.0 * ARM_LU * dist), -1.0, 1.0)
-	var sin_a := sqrt(maxf(1.0 - cos_a * cos_a, 0.0))
-	var p := pole - oS
-	p -= dir * p.dot(dir)
-	if p.length_squared() < 1e-8:
-		p = Vector3(0.0, -1.0, 0.0) - dir * dir.dot(Vector3(0.0, -1.0, 0.0))
-	p = p.normalized()
-	var E := oS + dir * (ARM_LU * cos_a) + p * (ARM_LU * sin_a)
+	# ADS blend (Riposte damp(ads, target, 1/adsTime*2.2, dt))
+	var ads_goal := 1.0 if (ads_target and _aim_block <= 0.0) else 0.0
+	var ads_time: float = ADS_TIME.get(weapon, 0.22)
+	var lam := (1.0 / maxf(ads_time, 0.05)) * 2.2
+	ads_weight = lerpf(ads_weight, ads_goal, 1.0 - exp(-lam * delta))
+	if absf(ads_weight - ads_goal) < 0.0008:
+		ads_weight = ads_goal
+	var ads_s := smoothstep(0.0, 1.0, ads_weight)
+	var tree: AnimationTree = _rig["tree"]
+	tree.set("parameters/blend_ads/blend_amount", ads_s)
+	_cam.fov = lerpf(FOV_HIP, FOV_ADS, ads_s)
 
-	# Riposte armFrames: upper arm / elbow helper / forearm / forearm twist / wrist follow the limb,
-	# with the elbow-helper and twist bones smoothly blending the two adjacent orientations.
-	var du := (E - oS).normalized()
-	var df := (W - E).normalized()
-	var n := du.cross(df)
-	var last_n: Vector3 = arm["last_n"]
-	if n.length_squared() < 1e-6:
-		n = last_n
-	else:
-		n = n.normalized()
-	if n.dot(last_n) < -0.2:
-		n = n.lerp(last_n, 0.5).normalized()
-	arm["last_n"] = n
-	var y := -n * float(side)
-	var z := -du
-	var x := y.cross(z)
-	var q_up := Basis(x, y, z).get_rotation_quaternion()
-	z = -df
-	x = y.cross(z)
-	var q_fo := Basis(x, y, z).get_rotation_quaternion()
-	var q_el := q_up.slerp(q_fo, 0.5)
-	var yw := Qh * Vector3(0.0, 1.0, 0.0)
-	yw -= z * yw.dot(z)
-	if yw.length_squared() < 1e-6:
-		yw = q_fo * Vector3(0.0, 1.0, 0.0)
-	yw = yw.normalized()
-	x = yw.cross(z)
-	var q_wr := Basis(x, yw, z).get_rotation_quaternion()
-	var q_tw := q_fo.slerp(q_wr, 0.5)
+	# scope overlay
+	_scope_strength = smoothstep(0.35, 0.97, ads_s) if weapon == "sniper" else 0.0
+	_scope_layer.visible = _scope_strength > 0.004
+	if _scope_strength > 0.004:
+		_scope_mat.set_shader_parameter("strength", _scope_strength)
+		_scope_mat.set_shader_parameter("kick", _scope_kick)
+	_scope_kick = maxf(_scope_kick - delta * 6.0, 0.0)
 
-	var skel: Skeleton3D = arm["skel"]
-	var bones: Array = arm["bones"]
-	skel.set_bone_pose_position(bones[0], oS)
-	skel.set_bone_pose_rotation(bones[0], q_up)
-	skel.set_bone_pose_position(bones[1], E)
-	skel.set_bone_pose_rotation(bones[1], q_el)
-	skel.set_bone_pose_position(bones[2], E)
-	skel.set_bone_pose_rotation(bones[2], q_fo)
-	skel.set_bone_pose_position(bones[3], (E + W) * 0.5)
-	skel.set_bone_pose_rotation(bones[3], q_tw)
-	skel.set_bone_pose_position(bones[4], W)
-	skel.set_bone_pose_rotation(bones[4], q_wr)
-	skel.set_bone_pose_position(bones[5], H)
-	skel.set_bone_pose_rotation(bones[5], Qh)
+	# muzzle flash + muzzle bone tracking
+	var sk: Skeleton3D = _rig["sk"]
+	sk.force_update_all_bone_transforms()
+	var mzb := int(_rig["muzzle_bone"])
+	var pose := sk.get_bone_global_pose(mzb)
+	var mz_ref: Node3D = _rig["muzzle"]
+	mz_ref.position = pose.origin
+	_flash_root.transform = pose
+	_flash_root.rotate_object_local(Vector3(0, 0, 1), _flash_roll)
+
+	_flash_t = maxf(_flash_t - delta, 0.0)
+	var flash_on := _flash_t > 0.0
+	_flash_root.visible = flash_on
+	if flash_on:
+		var k := smoothstep(0.0, 0.55, _flash_t / maxf(_flash_t0, 0.001))
+		var cf := _flash_mat_f.albedo_color
+		cf.a = k
+		_flash_mat_f.albedo_color = cf
+		var cs := _flash_mat_s.albedo_color
+		cs.a = k
+		_flash_mat_s.albedo_color = cs
+		var fs := 0.75 + 0.25 * k
+		_flash_planes[0].scale = Vector3(fs, fs, fs)
+	_flash_energy = maxf(_flash_energy - delta * 90.0, 0.0)
+	_flash_light.light_energy = _flash_energy
 
 
 func update(delta: float, speed: float, grounded: bool) -> void:
-	_time += delta
-	_speed = speed
-	_grounded = grounded
-	var w: Dictionary = WA.def(weapon)
-	_weapon_index = WA.WEAPONS.find(w)
-
-	# --- aim-down-sights blend ---
-	var ads_rate := 7.0 if bool(w.scope) else 12.0
-	ads_weight = move_toward(ads_weight, 1.0 if ads_target else 0.0, delta * ads_rate)
-	var aw := ads_eased()
-	var ads_pos: Vector3 = (w.ads_pos - w.hip_pos) * aw
-	var ads_rot: Vector3 = (w.ads_rot - w.hip_rot) * aw
-	ads_root.position = ads_pos
-	ads_root.rotation = ads_rot
-	# sniper: the rifle rises into the scope, then hides once the ocular overlay has fully closed
-	ads_root.visible = not (bool(w.scope) and ads_target and ads_weight > 0.94)
-
-	# --- mouse sway ---
-	_sway_target = _sway_target.lerp(Vector2.ZERO, clampf(delta * 9.0, 0.0, 1.0))
-	_sway = _sway.lerp(_sway_target, clampf(delta * 14.0, 0.0, 1.0))
-	var sway_k := 1.0 - 0.85 * aw
-	sway_root.rotation = Vector3(deg_to_rad(_sway.y * 0.55 * sway_k), deg_to_rad(_sway.x * sway_k), deg_to_rad(_sway.x * 0.5 * sway_k))
-	sway_root.position = Vector3(-_sway.x * 0.0009 * sway_k, _sway.y * 0.0009 * sway_k, 0.0)
-
-	# --- spring recoil ---
-	_recoil_vel += (-_recoil * 260.0 - _recoil_vel * 26.0) * delta
-	_recoil += _recoil_vel * delta
-	mount_root.rotation = Vector3(_recoil.y, _recoil.x, _recoil.x * 0.35)
-	mount_root.position = Vector3(0.0, 0.0, _recoil.z)
-
-	# --- muzzle flash timer / light ---
-	if _flash_t > 0.0:
-		_flash_t -= delta
-		if _flash_t <= 0.0:
-			flash_root.visible = false
-	if flash_light:
-		flash_light.light_energy = 2.4 if flash_root.visible else 0.0
-
-	# --- locomotion state while no one-shot clip is playing ---
-	_want_clip = "idle"
-	if grounded and speed > 5.9:
-		_want_clip = "sprint"
-	elif grounded and speed > 0.4:
-		_want_clip = "walk"
-	if _oneshot == "":
-		if _want_clip != _clip or not anim.is_playing():
-			_clip = _want_clip
-			anim.play("%s/%s" % [weapon, _clip], 0.18)
-		if _clip == "walk":
-			anim.speed_scale = clampf(speed / 5.2, 0.75, 1.35)
-		elif _clip == "sprint":
-			anim.speed_scale = clampf(speed / 7.0, 0.85, 1.30)
-		else:
-			anim.speed_scale = 1.0
-
-	_animate_hands(delta, aw)
-	_update_arms(weapon)
-
-	# --- optical scope overlay ---
-	_scope_kick = move_toward(_scope_kick, 0.0, delta * 2.8)
-	if bool(w.scope):
-		_scope_strength = smoothstep(0.35, 0.97, aw)
-	else:
-		_scope_strength = 0.0
-	if _scope_mat:
-		_scope_mat.set_shader_parameter("strength", _scope_strength)
-		_scope_mat.set_shader_parameter("kick", _scope_kick)
-	if _scope_layer:
-		var show: bool = visible and is_visible_in_tree() and _scope_strength > 0.004
-		_scope_layer.visible = show
+	if _rig.is_empty():
+		return
+	# locomotion blend speed (grounded Running character speed: 0 idle, 5.6 walk, 7.7 sprint)
+	var bs := clampf(speed, 0.0, SPRINT_BLEND_SPEED) if grounded else 0.0
+	var tree: AnimationTree = _rig["tree"]
+	tree.set("parameters/loco/blend_position", bs)
+	# swap the fire clip if ADS state changed right before firing
+	if _oneshot_is_fire:
+		var node: AnimationNodeAnimation = _rig["fire_node"]
+		var want := "ads_fire" if ads_weight > 0.5 else "fire"
+		if node.animation != StringName(want):
+			node.animation = StringName(want)
+		

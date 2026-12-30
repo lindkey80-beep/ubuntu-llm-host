@@ -40,11 +40,11 @@ The HUD is custom-drawn in a single `Control` (`scripts/hud.gd`, zero child node
 
 | Slot | Weapon | Magazine / reserve | Fire | Notes |
 | --- | --- | --- | --- | --- |
-| 1 | Pistol | 12 / 60 | Semi, 0.19 s | Fast draw, tight hip fire |
-| 2 | AK-47 | 30 / 90 | Auto, 0.105 s | Strong recoil climb, 52° ADS zoom |
-| 3 | AWM sniper | 5 / 25 | Bolt-action, 1.15 s | 70 body / 150 head damage, 18° scope |
+| 1 | M9 | 15 / 60 | Semi, 0.19 s | Fast draw, tight hip fire; 1.3 s / 1.58 s empty reload |
+| 2 | AK-47 | 30 / 90 | Auto, 0.105 s | Strong recoil climb, 52° ADS zoom; 2.25 s / 2.7 s empty reload |
+| 3 | L96A1 sniper | 5 / 25 | Bolt-action, 1.15 s | 70 body / 150 head damage, 18° scope; 2.7 s / 3.07 s empty reload |
 
-Each weapon has baked keyframed `.tres` animations (`idle`, `walk`, `sprint`, `fire`, `reload`, `draw`) from `tools/build_viewmodel_anims.gd`, played on a layered viewmodel rig (mouse sway, ADS blend, spring recoil, muzzle flash) with articulated gloved hands (four three-joint fingers, opposing thumb, per-finger trigger/reload poses), two-bone IK forearms with tapered cloth sleeves, glove gauntlets and team armbands. The enemy bot uses the animated realistic soldier with a team tint, chest patch and an IK-driven AK-47 carry pose; gunfire and reloads use tiny synthesised WAVs.
+First-person weapons, gloved hands, rig/IK and every animation clip (idle, walk, sprint, ADS, fire, reload, empty reload, bolt cycle, draw) are Riposte: Frontline's real procedural models and choreography, baked into `Skeleton3D` scenes (`assets/models/riposte_vm_*.res`) and animation libraries (`assets/animations/riposte_*_anims.res`, built by `tools/build_riposte_viewmodel.gd`). They render in a dedicated transparent `SubViewport` camera-space layer with Riposte's own FOV blend (58° → 44°), lighting, additive muzzle flash and full-screen optical scope shader. Third-person players, bots and the enemy bot use the baked Riposte M9 / AK-47 / L96A1 models (`assets/models/riposte_w_*.res`); the soldier remains the animated realistic Mint model with team tint, chest patch and an IK-driven carry pose. Gunfire and reloads use tiny synthesised WAVs.
 
 ## Mobile / touch controls
 
@@ -124,15 +124,15 @@ scenes/arena.tscn           Generated arena scene (mesh, colliders, lights, sky)
 scripts/main.gd             Character controller, FP/TP/free-cam, input
 scripts/combat.gd           3-weapon combat, bot AI, health / score
 scripts/character_model.gd  Animated operator/bot model, team palette, hand IK
-scripts/weapon_assets.gd    Weapon stats table + GLB normaliser
-scripts/viewmodel.gd        First-person rig, arms, sway/ADS/recoil, muzzle flash
+scripts/weapon_assets.gd    Weapon stats table + Riposte 3P weapon loader/muzzle
+scripts/viewmodel.gd        Riposte viewmodel (SubViewport rigs, AnimationTree, flash, scope)
 scripts/hud.gd              Single-Control custom-drawn HUD
 scripts/beacon.gd           Rotating rooftop beacon
 tools/build_arena.gd        Procedural arena generator → arena_mesh.res + arena.tscn
-tools/build_viewmodel_anims.gd  Bakes assets/animations/*_anims.tres
+tools/build_riposte_viewmodel.gd  Builds Riposte vm/tp scenes + AnimationLibraries
 tools/gen_assets.py         Procedural texture / sign / decal generator
-assets/models/              CC0 soldier + weapon GLBs, hand references and licences
-assets/animations/          Baked viewmodel AnimationLibraries (.tres)
+assets/models/              CC0 soldier, Riposte baked weapon/viewmodel .res, legacy GLBs, licences
+assets/animations/          Baked Riposte AnimationLibraries (.res)
 assets/sounds/              Tiny 22 kHz mono gun/reload WAVs (synthesised)
 docs/build_stats.json       Surface / triangle / collider counts from the last bake
 ```
@@ -152,10 +152,10 @@ godot --headless --path . --script res://tools/build_arena.gd
 ## Asset credits
 
 - **Textures & signage**: generated for this project by `tools/gen_assets.py` from CC0 ambientCG materials (Concrete042A, Concrete034, CorrugatedSteel009, MetalPlates006, Planks037A, etc.) and a CC0 Poly Haven sky, plus fully original drawn signs, decals and lettering. All sources are CC0; no attribution is required.
-- **Characters**: *Low-poly Soldier* from Mint's Free Animated 3D Characters, CC0 1.0 (https://github.com/mintdotgg/free-animated-3d-characters); `assets/models/soldier.glb`, licence in `assets/models/LICENSE-MINT-CC0.txt`. First-person hands/arms are procedural articulated gloved meshes with IK sleeves; *WRAD ARMS* CC0 1.0 licence noted in `assets/models/LICENSE-WRAD-CC0.txt`.
-- **First-person hand rig & grip poses**: adapted from *Riposte: Frontline* source code by BenDBSS, MIT License (Copyright (c) 2026 BenDBSS), `https://github.com/BenDBSS/Riposte-Frontline-Source`; licence copy in `assets/models/LICENSE-RIPOSTE-MIT.txt`. Only MIT-covered source/geometry conventions were used — none of the excluded Riposte assets (name/logo, music, Mixamo soldier animations, hit sound, third-party sounds).
+- **Characters**: *Low-poly Soldier* from Mint's Free Animated 3D Characters, CC0 1.0 (https://github.com/mintdotgg/free-animated-3d-characters); `assets/models/soldier.glb`, licence in `assets/models/LICENSE-MINT-CC0.txt`. First-person hands/arms and third-person weapons are Riposte: Frontline baked models (below); *WRAD ARMS* CC0 1.0 licence noted in `assets/models/LICENSE-WRAD-CC0.txt`.
+- **Riposte: Frontline first-person viewmodel (hands, weapons, rig/IK, reload/bolt/fire animations) and third-person weapons**: from *Riposte: Frontline Source* by BenDBSS, MIT License (Copyright (c) 2026 BenDBSS), `https://github.com/BenDBSS/Riposte-Frontline-Source`; licence copy in `assets/models/LICENSE-RIPOSTE-MIT.txt`. Baked from Riposte's procedural geometry/animation code; none of the excluded Riposte assets (name/logo, music, Mixamo soldier animations `clips.bin/json`, hit sample, non-cleared sounds) are used.
 - **Gun sounds**: procedurally synthesised in-project (tiny 22 kHz mono WAVs in `assets/sounds/`, CC0).
-- **Weapons**: *Ultimate Guns Pack* by Quaternius, CC0 1.0; pistol / AK-47 / AWM GLBs live in `assets/models/` with `LICENSE-QUATERNIUS-CC0.txt`.
+- **Weapons**: Riposte M9 / AK-47 / L96A1 models (MIT, see above) baked into `assets/models/riposte_w_*.res` and `riposte_vm_*.res`. Legacy *Ultimate Guns Pack* by Quaternius, CC0 1.0 GLBs remain in `assets/models/` (unused at runtime) with `LICENSE-QUATERNIUS-CC0.txt`.
 - **Fonts**: *Barlow Condensed* and *Rajdhani*, SIL Open Font License 1.1 (licences in `assets/fonts/`).
 - **Engine**: Godot Engine 4.8 (MIT).
 - **Design, map, code, HUD, builder**: original work for this repository; inspired by the fast, colourful CQB feel of modern mobile/PC arena shooters, without reusing any third-party assets, names or layouts.
