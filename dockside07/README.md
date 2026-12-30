@@ -2,6 +2,11 @@
 
 A compact, original 1v1 shooter arena built for weak hardware: bright coastal-industrial CQB, orange vs teal team identity, three lanes, two overlooks, a jump-friendly container route and a central "07" pylon acting as a landmark. Players and the enemy bot are animated realistic low-poly soldiers (idle / walk / jog / jump / death) and fight with animated first-person weapons: a pistol, an AK-47 and an AWM sniper rifle.
 
+## Screenshots
+
+- Player holding the high-poly AK-47 (third-person): [`DOCKSIDE07_player_ak47.png`](../DOCKSIDE07_player_ak47.png)
+- First-person AK-47: [`DOCKSIDE07_ak47_first_person.png`](../DOCKSIDE07_ak47_first_person.png)
+
 ## Run it
 
 1. Open the folder in **Godot 4.8** (GL Compatibility renderer, 1280×720).
