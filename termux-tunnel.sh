@@ -27,6 +27,9 @@ TUNNEL_HOST="${TUNNEL_HOST:-godslove.ispbandit.net}"
 TUNNEL_PORT="${TUNNEL_PORT:-80}"
 TUNNEL_USER="${TUNNEL_USER:-safaricom}"
 TUNNEL_PASS="${TUNNEL_PASS:-unlimited}"
+TUNNEL_MODE="${TUNNEL_MODE:-auto}"       # auto | ws | direct
+DIRECT_PORT="${DIRECT_PORT:-22}"
+EFFECTIVE_MODE="${EFFECTIVE_MODE:-ws}"
 SOCKS_PORT="${SOCKS_PORT:-1080}"
 TRANSPARENT_PORT="${TRANSPARENT_PORT:-12345}"
 DNS_PORT="${DNS_PORT:-15353}"
@@ -37,6 +40,7 @@ BLOCK_QUIC="${BLOCK_QUIC:-1}"
 BASE_DIR="${BASE_DIR:-$HOME/.termux-tunnel}"
 
 export TUNNEL_HOST TUNNEL_PORT TUNNEL_USER TUNNEL_PASS
+export TUNNEL_MODE DIRECT_PORT EFFECTIVE_MODE
 export SOCKS_PORT TRANSPARENT_PORT DNS_PORT DNS_UPSTREAM DNS_UPSTREAM_PORT
 export ENABLE_ROOT BLOCK_QUIC BASE_DIR
 
@@ -162,15 +166,11 @@ def socks5_connect(host, port, socks_port, timeout=10):
 # ---------------------------------------------------------------------------
 # WebSocket-upgrade proxy for OpenSSH ProxyCommand
 # ---------------------------------------------------------------------------
-def cmd_wsproxy(argv):
-    host = argv[0] if len(argv) > 0 else "godslove.ispbandit.net"
-    port = int(argv[1]) if len(argv) > 1 else 80
-    s = None
-    peer = "?"
+def ws_upgrade(host, port):
+    s = socket.create_connection((host, port), timeout=15)
+    peer = s.getpeername()[0]
     try:
-        s = socket.create_connection((host, port), timeout=15)
-        peer = s.getpeername()[0]
-        s.settimeout(None)
+        s.settimeout(15)
         req = (
             "GET / HTTP/1.1\r\n"
             "Host: %s\r\n"
@@ -184,7 +184,9 @@ def cmd_wsproxy(argv):
         while b"\r\n\r\n" not in buf:
             chunk = s.recv(4096)
             if not chunk:
-                raise RuntimeError("server closed during HTTP upgrade")
+                raise RuntimeError(
+                    "server closed during HTTP upgrade (connected to %s)" % peer
+                )
             buf += chunk
             if len(buf) > 65536:
                 raise RuntimeError("HTTP upgrade response too large")
@@ -196,7 +198,22 @@ def cmd_wsproxy(argv):
             raise RuntimeError(
                 "HTTP upgrade failed (connected to %s): %s" % (peer, headers[:800])
             )
+        s.settimeout(None)
+        return s, rest
+    except Exception:
+        try:
+            s.close()
+        except Exception:
+            pass
+        raise
 
+
+def cmd_wsproxy(argv):
+    host = argv[0] if len(argv) > 0 else "godslove.ispbandit.net"
+    port = int(argv[1]) if len(argv) > 1 else 80
+    s = None
+    try:
+        s, rest = ws_upgrade(host, port)
         if rest:
             os.write(1, rest)
 
@@ -224,6 +241,19 @@ def cmd_wsproxy(argv):
             except Exception:
                 pass
     return 0
+
+
+def cmd_probe(argv):
+    host = argv[0]
+    port = int(argv[1])
+    try:
+        s, _rest = ws_upgrade(host, port)
+        s.close()
+        print("HTTP 101 Switching Protocols")
+        return 0
+    except Exception as exc:
+        print(str(exc))
+        return 1
 
 
 # ---------------------------------------------------------------------------
@@ -429,6 +459,8 @@ def main():
     argv = sys.argv[2:]
     if cmd == "wsproxy":
         return cmd_wsproxy(argv)
+    if cmd == "probe":
+        return cmd_probe(argv)
     if cmd == "transparent":
         return cmd_transparent(argv)
     if cmd == "dns":
@@ -539,21 +571,29 @@ supervise() {
   export SSH_ASKPASS="$BASE_DIR/askpass.sh"
   export SSH_ASKPASS_REQUIRE=force
 
+  local mode="${EFFECTIVE_MODE:-ws}"
+  local -a ssh_args=(
+    -N -C -D "127.0.0.1:$SOCKS_PORT"
+    -o StrictHostKeyChecking=no
+    -o UserKnownHostsFile=/dev/null
+    -o PubkeyAuthentication=no
+    -o PreferredAuthentications=password
+    -o NumberOfPasswordPrompts=1
+    -o ServerAliveInterval=20
+    -o ServerAliveCountMax=3
+    -o ExitOnForwardFailure=yes
+    -o ConnectTimeout=15
+    -o LogLevel=ERROR
+  )
+  if [ "$mode" = "direct" ]; then
+    ssh_args+=(-p "$DIRECT_PORT")
+  else
+    ssh_args+=(-o "ProxyCommand=python3 $BASE_DIR/helpers.py wsproxy %h %p" -p "$TUNNEL_PORT")
+  fi
+
   while true; do
-    echo "$(date '+%Y-%m-%d %H:%M:%S') starting ssh tunnel to $TUNNEL_HOST:$TUNNEL_PORT"
-    ssh -N -C -D "127.0.0.1:$SOCKS_PORT" \
-      -o "ProxyCommand=python3 $BASE_DIR/helpers.py wsproxy %h %p" \
-      -o StrictHostKeyChecking=no \
-      -o UserKnownHostsFile=/dev/null \
-      -o PubkeyAuthentication=no \
-      -o PreferredAuthentications=password \
-      -o NumberOfPasswordPrompts=1 \
-      -o ServerAliveInterval=20 \
-      -o ServerAliveCountMax=3 \
-      -o ExitOnForwardFailure=yes \
-      -o ConnectTimeout=15 \
-      -o LogLevel=ERROR \
-      -p "$TUNNEL_PORT" "$TUNNEL_USER@$TUNNEL_HOST" &
+    echo "$(date '+%Y-%m-%d %H:%M:%S') starting ssh tunnel ($mode) to $TUNNEL_HOST"
+    ssh "${ssh_args[@]}" "$TUNNEL_USER@$TUNNEL_HOST" &
     ssh_pid=$!
     echo "$ssh_pid" > "$BASE_DIR/ssh.pid"
     wait "$ssh_pid"
@@ -878,7 +918,7 @@ stop_all() {
   fi
   stop_root_helpers
   kill_pidfile "$BASE_DIR/supervisor.pid" "__supervise"
-  kill_pidfile "$BASE_DIR/ssh.pid" "helpers.py wsproxy"
+  kill_pidfile "$BASE_DIR/ssh.pid" "$TUNNEL_USER@$TUNNEL_HOST"
   rm -f "$BASE_DIR/stop"
 
   if [ -f "$BASE_DIR/wakelock" ]; then
@@ -899,6 +939,23 @@ start_all() {
      [ -f "$BASE_DIR/root_state.sh" ]; then
     stop_all quiet
   fi
+
+  if [ "$TUNNEL_MODE" = "direct" ]; then
+    EFFECTIVE_MODE="direct"
+  elif [ "$TUNNEL_MODE" = "ws" ]; then
+    EFFECTIVE_MODE="ws"
+  else
+    local probe_out
+    if probe_out=$(python3 "$BASE_DIR/helpers.py" probe "$TUNNEL_HOST" "$TUNNEL_PORT" 2>&1); then
+      EFFECTIVE_MODE="ws"
+    else
+      warn "WebSocket check failed: $probe_out"
+      warn "Falling back to direct SSH on port $DIRECT_PORT"
+      EFFECTIVE_MODE="direct"
+    fi
+  fi
+  export EFFECTIVE_MODE
+  printf '%s\n' "$EFFECTIVE_MODE" > "$BASE_DIR/mode"
 
   if command -v termux-wake-lock >/dev/null 2>&1; then
     termux-wake-lock 2>/dev/null || true
@@ -930,7 +987,11 @@ start_all() {
   fi
 
   say "Tunnel: ACTIVE"
-  say "  Server:   $TUNNEL_USER@$TUNNEL_HOST:$TUNNEL_PORT (SSH over WebSocket)"
+  if [ "$EFFECTIVE_MODE" = "direct" ]; then
+    say "  Server:   $TUNNEL_USER@$TUNNEL_HOST:$DIRECT_PORT (direct SSH)"
+  else
+    say "  Server:   $TUNNEL_USER@$TUNNEL_HOST:$TUNNEL_PORT (SSH over WebSocket)"
+  fi
   say "  SOCKS5:   127.0.0.1:$SOCKS_PORT"
   say "  Test IP:  $ip"
   say "  Logs:     $BASE_DIR/*.log"
@@ -941,6 +1002,9 @@ start_all() {
 
 status_all() {
   say "Base dir: $BASE_DIR"
+  if [ -f "$BASE_DIR/mode" ]; then
+    say "Mode: $(cat "$BASE_DIR/mode" 2>/dev/null)"
+  fi
   if pid_alive "$BASE_DIR/supervisor.pid"; then
     say "Tunnel supervisor: running (pid $(cat "$BASE_DIR/supervisor.pid" 2>/dev/null))"
   else
@@ -1022,6 +1086,7 @@ Commands:
 Environment overrides:
   TUNNEL_HOST=$TUNNEL_HOST  TUNNEL_PORT=$TUNNEL_PORT
   TUNNEL_USER=$TUNNEL_USER  TUNNEL_PASS=$TUNNEL_PASS
+  TUNNEL_MODE=$TUNNEL_MODE (auto|ws|direct)  DIRECT_PORT=$DIRECT_PORT
   SOCKS_PORT=$SOCKS_PORT  TRANSPARENT_PORT=$TRANSPARENT_PORT  DNS_PORT=$DNS_PORT
   DNS_UPSTREAM=$DNS_UPSTREAM  DNS_UPSTREAM_PORT=$DNS_UPSTREAM_PORT
   ENABLE_ROOT=$ENABLE_ROOT (auto|yes|no)  BLOCK_QUIC=$BLOCK_QUIC (1|0)
