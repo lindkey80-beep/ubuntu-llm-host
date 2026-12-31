@@ -1,10 +1,12 @@
 extends RefCounted
 ## Shared weapon table + model loader for DOCKSIDE 07.
 ##
-## Third-person weapons are Riposte: Frontline models (M9, AK-47, L96A1; MIT,
+## Third-person weapons are Riposte: Frontline models (M9, L96A1; MIT,
 ## Copyright (c) 2026 BenDBSS), baked from Riposte's procedural JS into
 ## res://assets/models/riposte_w_<slot>.res with the barrel along -Z and the
-## origin at the right-hand grip (tools/build_riposte_viewmodel.gd).
+## origin at the right-hand grip (tools/build_riposte_viewmodel.gd). The AK-47
+## is the CC0 loafbrr_1 "AK" converted into the same gun space with a separate
+## detachable magazine (tools/build_ak47_loaf.gd).
 
 const WEAPONS := [
 	{
@@ -101,18 +103,25 @@ static func build_model(w: Dictionary, target_length := -1.0) -> Node3D:
 	var length: float = target_length if target_length > 0.0 else float(w.length)
 	var m: Node3D
 	if str(w.id) == "ak47":
-		# CC0 high-poly AK-47 shared with the first-person viewmodel
-		var hp: Mesh = load("res://assets/models/ak47_highpoly.res")
-		if hp != null:
+		# CC0 loafbrr_1 AK-47 shared with the first-person viewmodel; the
+		# separate magazine is authored in gun space so it stays attached.
+		var body: Mesh = load("res://assets/models/ak47_loaf_body.res")
+		var mag: Mesh = load("res://assets/models/ak47_loaf_mag.res")
+		if body != null:
 			m = Node3D.new()
-			m.name = "AK47Highpoly"
+			m.name = "AK47Loaf"
 			m.set_meta("raw_len", float(w.raw_len))
-			var mi := MeshInstance3D.new()
-			mi.mesh = hp
-			mi.scale = Vector3(1.0, 0.9055, 0.9055)
-			mi.position = Vector3(0.0, 0.038, -0.034)
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			m.add_child(mi)
+			var bi := MeshInstance3D.new()
+			bi.name = "Body"
+			bi.mesh = body
+			bi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			m.add_child(bi)
+			if mag != null:
+				var mgi := MeshInstance3D.new()
+				mgi.name = "Magazine"
+				mgi.mesh = mag
+				mgi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				m.add_child(mgi)
 		else:
 			var res0: PackedScene = load(str(w.model))
 			if res0:

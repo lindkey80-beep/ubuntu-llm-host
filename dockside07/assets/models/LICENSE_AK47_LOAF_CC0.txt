@@ -1,0 +1,10 @@
+"AK" by loafbrr_1 (OpenGameArt.org user)
+Source: https://opengameart.org/content/ak
+License: CC0 1.0 Universal (Public Domain Dedication)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Converted to Godot resources for DOCKSIDE 07:
+  assets/models/ak47_loaf_body.res  (rifle body, bolt, lock and trigger)
+  assets/models/ak47_loaf_mag.res   (separate detachable magazine)
+Built by tools/build_ak47_loaf.gd from the trimmed OBJ and six PBR texture
+maps in tools/source/ak47_loaf/ (albedo, normal and RMAO for both materials).

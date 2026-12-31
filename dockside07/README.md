@@ -4,7 +4,7 @@ A compact, original 1v1 shooter arena built for weak hardware: bright coastal-in
 
 ## Screenshots
 
-- Player holding the high-poly AK-47 (third-person): [`DOCKSIDE07_player_ak47.png`](../DOCKSIDE07_player_ak47.png)
+- Player holding the AK-47 (third-person): [`DOCKSIDE07_player_ak47.png`](../DOCKSIDE07_player_ak47.png)
 - First-person AK-47: [`DOCKSIDE07_ak47_first_person.png`](../DOCKSIDE07_ak47_first_person.png)
 
 ## Run it
@@ -49,7 +49,7 @@ The HUD is custom-drawn in a single `Control` (`scripts/hud.gd`, zero child node
 | 2 | AK-47 | 30 / 90 | Auto, 0.105 s | Strong recoil climb, 52° ADS zoom; 2.25 s / 2.7 s empty reload |
 | 3 | L96A1 sniper | 5 / 25 | Bolt-action, 1.15 s | 70 body / 150 head damage, 18° scope; 2.7 s / 3.07 s empty reload |
 
-First-person weapons, gloved hands, rig/IK and every animation clip (idle, walk, sprint, ADS, fire, reload, empty reload, bolt cycle, draw) are Riposte: Frontline's real procedural models and choreography, baked into `Skeleton3D` scenes (`assets/models/riposte_vm_*.res`) and animation libraries (`assets/animations/riposte_*_anims.res`, built by `tools/build_riposte_viewmodel.gd`). The AK-47 uses a detailed 92-part CC0 high-poly rifle (`assets/models/ak47_highpoly.res`, built by `tools/build_ak47_highpoly.gd` with distinct wood, bakelite, steel, bolt and magazine materials) attached to the Riposte rifle bone, so the original hands and animations still drive it; the same mesh is used for third-person/bot AK models. They render in a dedicated transparent `SubViewport` camera-space layer with Riposte's own FOV blend (58° → 44°), lighting, additive muzzle flash (layered star bloom, crossed forward flame plumes, sparks and warm point light) with wispy noise-billboard muzzle smoke, and the full-screen optical scope shader. Third-person players, bots and the enemy bot use the baked Riposte M9 / L96A1 models (`assets/models/riposte_w_*.res`); the soldier remains the animated realistic Mint model with team tint, chest patch and an IK-driven carry pose. Gunfire and reloads use tiny synthesised WAVs.
+First-person weapons, gloved hands, rig/IK and every animation clip (idle, walk, sprint, ADS, fire, reload, empty reload, bolt cycle, draw) are Riposte: Frontline's real procedural models and choreography, baked into `Skeleton3D` scenes (`assets/models/riposte_vm_*.res`) and animation libraries (`assets/animations/riposte_*_anims.res`, built by `tools/build_riposte_viewmodel.gd`). The AK-47 uses the CC0 PBR model *AK* by loafbrr_1 (`assets/models/ak47_loaf_body.res` plus the separate detachable `assets/models/ak47_loaf_mag.res`, built by `tools/build_ak47_loaf.gd` from the trimmed source in `tools/source/ak47_loaf/` with embedded albedo/normal/RMAO maps) attached to the Riposte rifle bone, so the original hands and animations still drive it; the separate magazine copies follow the Riposte reload bones (seated magazine leaves the rifle, spare magazine is brought up, old magazine is dropped) and the same body + magazine are used for third-person/bot AK models. They render in a dedicated transparent `SubViewport` camera-space layer with Riposte's own FOV blend (58° → 44°), lighting, additive muzzle flash (layered star bloom, crossed forward flame plumes, sparks and warm point light) with wispy noise-billboard muzzle smoke, and the full-screen optical scope shader. Third-person players, bots and the enemy bot use the baked Riposte M9 / L96A1 models (`assets/models/riposte_w_*.res`); the soldier remains the animated realistic Mint model with team tint, chest patch and an IK-driven carry pose. Gunfire and reloads use tiny synthesised WAVs.
 
 ## Mobile / touch controls
 
@@ -135,6 +135,8 @@ scripts/hud.gd              Single-Control custom-drawn HUD
 scripts/beacon.gd           Rotating rooftop beacon
 tools/build_arena.gd        Procedural arena generator → arena_mesh.res + arena.tscn
 tools/build_riposte_viewmodel.gd  Builds Riposte vm/tp scenes + AnimationLibraries
+tools/build_ak47_loaf.gd    Builds CC0 loafbrr_1 AK body + separate magazine .res
+tools/source/ak47_loaf/     Trimmed AK OBJ + PBR PNG source for the AK builder
 tools/gen_assets.py         Procedural texture / sign / decal generator
 assets/models/              CC0 soldier, Riposte baked weapon/viewmodel .res, legacy GLBs, licences
 assets/animations/          Baked Riposte AnimationLibraries (.res)
@@ -150,6 +152,9 @@ godot --headless --path . --import
 
 # 2. regenerate assets/meshes/arena_mesh.res, scenes/arena.tscn and docs/build_stats.json
 godot --headless --path . --script res://tools/build_arena.gd
+
+# 3. optional: rebuild the AK-47 body + separate magazine meshes from tools/source/ak47_loaf/
+godot --headless --path . --script res://tools/build_ak47_loaf.gd
 ```
 
 `tools/gen_assets.py` (Python 3 + Pillow + NumPy) regenerates all textures, atlases and manifests. It reads CC0 source materials from an ambientCG cache (`$ASSET_CACHE_TEX`), a Poly Haven HDR sky (`$ASSET_CACHE_SKY`) and OFL fonts (`$ASSET_CACHE_FONTS`); the processed outputs are already committed, so running it is optional.
@@ -160,7 +165,7 @@ godot --headless --path . --script res://tools/build_arena.gd
 - **Characters**: *Low-poly Soldier* from Mint's Free Animated 3D Characters, CC0 1.0 (https://github.com/mintdotgg/free-animated-3d-characters); `assets/models/soldier.glb`, licence in `assets/models/LICENSE-MINT-CC0.txt`. First-person hands/arms and third-person weapons are Riposte: Frontline baked models (below); *WRAD ARMS* CC0 1.0 licence noted in `assets/models/LICENSE-WRAD-CC0.txt`.
 - **Riposte: Frontline first-person viewmodel (hands, weapons, rig/IK, reload/bolt/fire animations) and third-person weapons**: from *Riposte: Frontline Source* by BenDBSS, MIT License (Copyright (c) 2026 BenDBSS), `https://github.com/BenDBSS/Riposte-Frontline-Source`; licence copy in `assets/models/LICENSE-RIPOSTE-MIT.txt`. Baked from Riposte's procedural geometry/animation code; none of the excluded Riposte assets (name/logo, music, Mixamo soldier animations `clips.bin/json`, hit sample, non-cleared sounds) are used.
 - **Gun sounds**: procedurally synthesised in-project (tiny 22 kHz mono WAVs in `assets/sounds/`, CC0).
-- **Weapons**: Riposte M9 / AK-47 / L96A1 models (MIT, see above) baked into `assets/models/riposte_w_*.res` and `riposte_vm_*.res`. The detailed replacement AK-47 mesh is *High-poly AK-47* by Lamoot, CC0 1.0 (https://opengameart.org/content/high-poly-ak-47), converted to `assets/models/ak47_highpoly.res` with original procedural wood grain (`assets/textures/ak47_wood.png`); licence in `assets/models/LICENSE_AK47_HIGHPOLY_CC0.txt`. Legacy *Ultimate Guns Pack* by Quaternius, CC0 1.0 GLBs remain in `assets/models/` (unused at runtime) with `LICENSE-QUATERNIUS-CC0.txt`.
+- **Weapons**: Riposte M9 / L96A1 models (MIT, see above) baked into `assets/models/riposte_w_*.res` and `riposte_vm_*.res`. The AK-47 uses *AK* by loafbrr_1, CC0 1.0 (https://opengameart.org/content/ak), converted to `assets/models/ak47_loaf_body.res` (rifle) and `assets/models/ak47_loaf_mag.res` (separate detachable magazine) with embedded 512px albedo/normal/RMAO PBR maps by `tools/build_ak47_loaf.gd` from the trimmed source in `tools/source/ak47_loaf/`; licence in `assets/models/LICENSE_AK47_LOAF_CC0.txt`. The earlier *High-poly AK-47* by Lamoot (`assets/models/ak47_highpoly.res`, `LICENSE_AK47_HIGHPOLY_CC0.txt`) and legacy *Ultimate Guns Pack* by Quaternius, CC0 1.0 GLBs remain in `assets/models/` (unused at runtime) with `LICENSE-QUATERNIUS-CC0.txt`.
 - **Fonts**: *Barlow Condensed* and *Rajdhani*, SIL Open Font License 1.1 (licences in `assets/fonts/`).
 - **Engine**: Godot Engine 4.8 (MIT).
 - **Design, map, code, HUD, builder**: original work for this repository; inspired by the fast, colourful CQB feel of modern mobile/PC arena shooters, without reusing any third-party assets, names or layouts.

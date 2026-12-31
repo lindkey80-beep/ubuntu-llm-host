@@ -834,7 +834,7 @@ func _load_rig(id: String) -> void:
 	tree.set("parameters/fire/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
 
 	if id == "ak47":
-		_install_highpoly_ak(root, sk)
+		_install_loaf_ak(root, sk)
 
 	_rigs[id] = {
 		"root": root, "sk": sk, "tree": tree, "bt": bt, "ap": ap, "lib": lib,
@@ -845,33 +845,52 @@ func _load_rig(id: String) -> void:
 	}
 
 
-func _install_highpoly_ak(root: Node3D, sk: Skeleton3D) -> void:
-	# Replace the blocky baked AK-47 mesh with the CC0 OpenGameArt high-poly
-	# 92-part model (res://assets/models/ak47_highpoly.res), attached to the
-	# rifle holder bone so idle/walk/fire/ADS/reload animation still drives it.
-	var hp: Mesh = load("res://assets/models/ak47_highpoly.res")
-	if hp == null:
+func _install_loaf_ak(root: Node3D, sk: Skeleton3D) -> void:
+	# Replace the blocky baked AK-47 mesh with the CC0 OpenGameArt "AK" by
+	# loafbrr_1: res://assets/models/ak47_loaf_body.res (rifle) plus a
+	# separate res://assets/models/ak47_loaf_mag.res magazine driven by the
+	# Riposte reload bones (b50 seated, b51 spare in hand, b54 ejected/dropped).
+	var body: Mesh = load("res://assets/models/ak47_loaf_body.res")
+	var mag: Mesh = load("res://assets/models/ak47_loaf_mag.res")
+	if body == null or mag == null:
 		return
-	for nm in ["mesh_9", "mesh_10", "mesh_11", "mesh_12"]:
-		var old := root.get_node_or_null(nm)
+	# Hide the baked Riposte AK rifle (mesh_9..12) and every baked magazine /
+	# loose round duplicate (mesh_13..42).
+	for i in range(9, 43):
+		var old := root.get_node_or_null("mesh_%d" % i)
 		if old is MeshInstance3D:
 			(old as MeshInstance3D).visible = false
-	# hide the baked magazine/ammo duplicates too
-	for i in range(13, 43):
-		var old2 := root.get_node_or_null("mesh_%d" % i)
-		if old2 is MeshInstance3D:
-			(old2 as MeshInstance3D).visible = false
-	var attach := BoneAttachment3D.new()
-	attach.name = "AK47HighpolyAttach"
-	sk.add_child(attach)
-	attach.set_bone_name("b47")
-	var mi := MeshInstance3D.new()
-	mi.name = "AK47Highpoly"
-	mi.mesh = hp
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.custom_aabb = AABB(Vector3(-1.5, -1.5, -1.5), Vector3(3, 3, 3))
-	attach.add_child(mi)
-
+	# Rifle body follows the Riposte rifle holder bone.
+	var body_attach := BoneAttachment3D.new()
+	body_attach.name = "AK47LoafBodyAttach"
+	sk.add_child(body_attach)
+	body_attach.set_bone_name("b47")
+	var body_mi := MeshInstance3D.new()
+	body_mi.name = "AK47LoafBody"
+	body_mi.mesh = body
+	body_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body_mi.custom_aabb = AABB(Vector3(-1.5, -1.5, -1.5), Vector3(3, 3, 3))
+	body_attach.add_child(body_mi)
+	# Separate magazine copies driven by the Riposte reload choreography.
+	# The mesh is authored in rifle gun space; the magazine bone idle pose is
+	# offset by (0, -0.01, -0.139), so offset the child back in bone space.
+	var mag_offset := Vector3(0.0, 0.01, 0.139)
+	for spec in [
+		["b50", "AK47LoafMagazine"],
+		["b51", "AK47LoafSpareMagazine"],
+		["b54", "AK47LoafDroppedMagazine"],
+	]:
+		var attach := BoneAttachment3D.new()
+		attach.name = str(spec[1]) + "Attach"
+		sk.add_child(attach)
+		attach.set_bone_name(str(spec[0]))
+		var mi := MeshInstance3D.new()
+		mi.name = str(spec[1])
+		mi.mesh = mag
+		mi.position = mag_offset
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.custom_aabb = AABB(Vector3(-1.5, -1.5, -1.5), Vector3(3, 3, 3))
+		attach.add_child(mi)
 
 func _anim_node(clip: String) -> AnimationNodeAnimation:
 	var n := AnimationNodeAnimation.new()
