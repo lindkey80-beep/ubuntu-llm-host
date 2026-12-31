@@ -166,8 +166,10 @@ def cmd_wsproxy(argv):
     host = argv[0] if len(argv) > 0 else "godslove.ispbandit.net"
     port = int(argv[1]) if len(argv) > 1 else 80
     s = None
+    peer = "?"
     try:
         s = socket.create_connection((host, port), timeout=15)
+        peer = s.getpeername()[0]
         s.settimeout(None)
         req = (
             "GET / HTTP/1.1\r\n"
@@ -190,7 +192,10 @@ def cmd_wsproxy(argv):
         head, rest = buf.split(b"\r\n\r\n", 1)
         first = head.split(b"\r\n", 1)[0].split()
         if len(first) < 2 or first[1] != b"101":
-            raise RuntimeError("HTTP upgrade failed: %s" % first[:3])
+            headers = head.decode("utf-8", "replace").replace("\r\n", " | ")
+            raise RuntimeError(
+                "HTTP upgrade failed (connected to %s): %s" % (peer, headers[:800])
+            )
 
         if rest:
             os.write(1, rest)
