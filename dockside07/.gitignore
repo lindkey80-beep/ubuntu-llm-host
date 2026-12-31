@@ -12,3 +12,6 @@ __pycache__/
 
 # Local share archive
 DOCKSIDE07.zip
+
+# PolyMolly source GLB is not redistributed (license forbids handing out raw files)
+tools/source/poly_soldier/

@@ -1,6 +1,6 @@
 # DOCKSIDE // 07 — 1v1 Duel Arena (Godot 4.8)
 
-A compact, original 1v1 shooter arena built for weak hardware: bright coastal-industrial CQB, orange vs teal team identity, three lanes, two overlooks, a jump-friendly container route and a central "07" pylon acting as a landmark. Players and the enemy bot are animated realistic low-poly soldiers (idle / walk / jog / jump / death) and fight with animated first-person weapons: a pistol, an AK-47 and an AWM sniper rifle.
+A compact, original 1v1 shooter arena built for weak hardware: bright coastal-industrial CQB, orange vs teal team identity, three lanes, two overlooks, a jump-friendly container route and a central "07" pylon acting as a landmark. Players and the enemy bot are chunky low-poly soldiers (PolyMolly's *soldier*) with speed-matched 8-way directional walk / run / jog / sprint cycles, a three-phase jump, a real death clip, team-coloured uniforms and chest patches, fighting with animated first-person weapons: a pistol, an AK-47 and an AWM sniper rifle.
 
 ## Screenshots
 
@@ -49,7 +49,7 @@ The HUD is custom-drawn in a single `Control` (`scripts/hud.gd`, zero child node
 | 2 | AK-47 | 30 / 90 | Auto, 0.105 s | Strong recoil climb, 52° ADS zoom; 2.25 s / 2.7 s empty reload |
 | 3 | L96A1 sniper | 5 / 25 | Bolt-action, 1.15 s | 70 body / 150 head damage, 18° scope; 2.7 s / 3.07 s empty reload |
 
-First-person weapons, gloved hands, rig/IK and every animation clip (idle, walk, sprint, ADS, fire, reload, empty reload, bolt cycle, draw) are Riposte: Frontline's real procedural models and choreography, baked into `Skeleton3D` scenes (`assets/models/riposte_vm_*.res`) and animation libraries (`assets/animations/riposte_*_anims.res`, built by `tools/build_riposte_viewmodel.gd`). The AK-47 uses the CC0 PBR model *AK* by loafbrr_1 (`assets/models/ak47_loaf_body.res` plus the separate detachable `assets/models/ak47_loaf_mag.res`, built by `tools/build_ak47_loaf.gd` from the trimmed source in `tools/source/ak47_loaf/` with embedded albedo/normal/RMAO maps) attached to the Riposte rifle bone, so the original hands and animations still drive it; the separate magazine copies follow the Riposte reload bones (seated magazine leaves the rifle, spare magazine is brought up, old magazine is dropped) and the same body + magazine are used for third-person/bot AK models. They render in a dedicated transparent `SubViewport` camera-space layer with Riposte's own FOV blend (58° → 44°), lighting, additive muzzle flash (layered star bloom, crossed forward flame plumes, sparks and warm point light) with wispy noise-billboard muzzle smoke, and the full-screen optical scope shader. Third-person players, bots and the enemy bot use the baked Riposte M9 / L96A1 models (`assets/models/riposte_w_*.res`); the soldier remains the animated realistic Mint model with team tint, chest patch and an IK-driven carry pose. Gunfire and reloads use tiny synthesised WAVs.
+First-person weapons, gloved hands, rig/IK and every animation clip (idle, walk, sprint, ADS, fire, reload, empty reload, bolt cycle, draw) are Riposte: Frontline's real procedural models and choreography, baked into `Skeleton3D` scenes (`assets/models/riposte_vm_*.res`) and animation libraries (`assets/animations/riposte_*_anims.res`, built by `tools/build_riposte_viewmodel.gd`). The AK-47 uses the CC0 PBR model *AK* by loafbrr_1 (`assets/models/ak47_loaf_body.res` plus the separate detachable `assets/models/ak47_loaf_mag.res`, built by `tools/build_ak47_loaf.gd` from the trimmed source in `tools/source/ak47_loaf/` with embedded albedo/normal/RMAO maps) attached to the Riposte rifle bone, so the original hands and animations still drive it; the separate magazine copies follow the Riposte reload bones (seated magazine leaves the rifle, spare magazine is brought up, old magazine is dropped) and the same body + magazine are used for third-person/bot AK models. They render in a dedicated transparent `SubViewport` camera-space layer with Riposte's own FOV blend (58° → 44°), lighting, additive muzzle flash (layered star bloom, crossed forward flame plumes, sparks and warm point light) with wispy noise-billboard muzzle smoke, and the full-screen optical scope shader. Third-person players, bots and the enemy bot use the baked Riposte M9 / AK-47 / L96A1 models (`assets/models/riposte_w_*.res`); the soldier is PolyMolly's rigged *soldier* baked into `assets/models/soldier_poly.res` by `tools/build_poly_soldier.gd` (one merged 3,816-triangle skinned mesh, 25-bone skeleton, embedded palette textures, 404 KB). Its 37 baked clips cover idle, jump_start / jump_air / jump_land, death and 8-way directional walk / run / jog / sprint sets synthesised from the source cycles: playback speed is matched to ground speed, strafes and backpedals keep the torso and weapon facing forward, and `scripts/character_model.gd` handles the right-arm IK carry pose, right-hand weapon attachment, muzzle marker, team palette swap and chest patch. Gunfire and reloads use tiny synthesised WAVs.
 
 ## Mobile / touch controls
 
@@ -89,22 +89,24 @@ Built for integrated GPUs and low-end laptops:
 
 | Metric | Value |
 | --- | --- |
-| Unique triangles | **9,842** |
-| Draw surfaces (mesh materials) | **32** (+ 11 small unmerged parts on the animated beacon / HUD) |
-| Rendered primitives per frame | ≈ 30–33 k (includes shadow pass; measured in software rendering) |
-| Draw calls per frame | ≈ 200–217 at 1280×720 with HUD (software llvmpipe) |
+| Unique arena triangles | **9,842** (static arena; `docs/build_stats.json`) |
+| Soldier (each) | **3,816 tris**, 8,690 verts, **1 merged draw surface**, 404 KB `.res` (down from the legacy Mint model's 19,280 tris) |
+| Draw surfaces (static arena) | **32** (+ 11 small unmerged parts on the animated beacon / HUD) |
+| Rendered primitives per frame | ≈ 66 k third-person, ≈ 77–82 k first-person (includes shadow pass, soldier model(s) and first-person viewmodel; measured in software rendering) |
+| Draw calls per frame | ≈ 257 third-person, ≈ 299–302 first-person at 1280×720 with HUD (software llvmpipe) |
 | Colliders | 87 box + 12 cylinder |
-| Texture memory | 14 textures, **845 KB** total on disk; 512² tiling maps, 1024² sign atlas, 512² decal atlas, 1024×512 sky |
+| Texture memory | 14 arena textures, **845 KB** total on disk (512² tiling maps, 1024² sign atlas, 512² decal atlas, 1024×512 sky) + 2 × 512×16 soldier palette textures embedded in `soldier_poly.res` |
 | Renderer | `gl_compatibility`, MSAA off, screen-space AA off, 2048 px 2-split PSSM sun shadow |
 | Expensive effects | SSR, SSAO, SSIL, SDFGI, glow: **all off**. No normal maps, no reflection probes, no realtime GI |
 
 How it stays cheap:
 
 - **Everything static is merged** into one `ArrayMesh` (`assets/meshes/arena_mesh.res`) with one surface per material (32 surfaces), with world-space triplanar-free UVs so textures tile without extra vertex data.
+- **Soldier on a diet**: the PolyMolly soldier's 20 mesh parts are merged into a single 3,816-triangle skinned surface sharing one 512×16 palette atlas; 8-way locomotion is baked as clip variants so directional movement costs no extra runtime code or draw calls.
 - **Small texture footprint**: all maps derive from 512 px CC0 sources, re-tinted and packed; signs and floor decals share two atlases.
 - **Unshaded signs/decals**: signage is cut out of an atlas with alpha scissor, decals use alpha blend with depth-write disabled, so no extra lights or materials are created for dressing.
 - **Cheap lighting recipe**: one 2-split shadowed sun, one shadowless sky fill directional light, flat colour ambient, a low-res panorama sky (64 px radiance), filmic tonemap and a very light exponential fog.
-- **No scripted per-frame work** besides reading input on the single player body, one HUD `_draw()` and a 1-line beacon rotation.
+- **Minimal scripted per-frame work**: player input, one animation + IK update per active soldier, bot AI, one HUD `_draw()` and a 1-line beacon rotation.
 - **HUD draws in one canvas item**: flat polygons, lines and 4 preloaded fonts.
 
 Screenshot FPS readings (4–10) come from Mesa `llvmpipe` software rasterization in the CI environment — not representative of a real GPU.
@@ -118,7 +120,8 @@ The capsule (`CharacterBody3D`, radius 0.38 m, height 1.80 m, `floor_max_angle` 
 - crate-to-container climb by holding forward + jump;
 - walk up the overlook stairs to the 2.6 m platform;
 - standing jump peak = **1.25 m** above the floor;
-- running jump from the overlook parapet lands on the container roof.
+- running jump from the overlook parapet lands on the container roof;
+- soldier model: 37 clips / 25 bones / 1 surface loaded, 8-way direction selection and speed-matched playback at player (5.6 / 7.7 m/s) and bot (2.8 / 3.8 / 4.8 m/s) speeds, jump_start → jump_air → jump_land → gait recovery, death clip + bot respawn revive, strafe-safe right-arm IK / muzzle, and ALPHA/BRAVO palette + patch swap.
 
 ## Project layout
 
@@ -128,7 +131,7 @@ scenes/main.tscn            Playable entry scene (arena + operator rig + HUD)
 scenes/arena.tscn           Generated arena scene (mesh, colliders, lights, sky)
 scripts/main.gd             Character controller, FP/TP/free-cam, input
 scripts/combat.gd           3-weapon combat, bot AI, health / score
-scripts/character_model.gd  Animated operator/bot model, team palette, hand IK
+scripts/character_model.gd  PolyMolly soldier/bot model: directional speed-matched animation, jump state machine, death, team palette, chest patch, hand IK
 scripts/weapon_assets.gd    Weapon stats table + Riposte 3P weapon loader/muzzle
 scripts/viewmodel.gd        Riposte viewmodel (SubViewport rigs, AnimationTree, flash, scope)
 scripts/hud.gd              Single-Control custom-drawn HUD
@@ -136,9 +139,11 @@ scripts/beacon.gd           Rotating rooftop beacon
 tools/build_arena.gd        Procedural arena generator → arena_mesh.res + arena.tscn
 tools/build_riposte_viewmodel.gd  Builds Riposte vm/tp scenes + AnimationLibraries
 tools/build_ak47_loaf.gd    Builds CC0 loafbrr_1 AK body + separate magazine .res
+tools/build_poly_soldier.gd Builds assets/models/soldier_poly.res from the PolyMolly soldier GLB (raw source not committed)
 tools/source/ak47_loaf/     Trimmed AK OBJ + PBR PNG source for the AK builder
+tools/source/poly_soldier/  Local-only PolyMolly soldier GLB for the builder (git-ignored, not redistributed)
 tools/gen_assets.py         Procedural texture / sign / decal generator
-assets/models/              CC0 soldier, Riposte baked weapon/viewmodel .res, legacy GLBs, licences
+assets/models/              PolyMolly soldier .res, Riposte baked weapon/viewmodel .res, AK .res, legacy GLBs, licences
 assets/animations/          Baked Riposte AnimationLibraries (.res)
 assets/sounds/              Tiny 22 kHz mono gun/reload WAVs (synthesised)
 docs/build_stats.json       Surface / triangle / collider counts from the last bake
@@ -155,6 +160,11 @@ godot --headless --path . --script res://tools/build_arena.gd
 
 # 3. optional: rebuild the AK-47 body + separate magazine meshes from tools/source/ak47_loaf/
 godot --headless --path . --script res://tools/build_ak47_loaf.gd
+
+# 4. optional: rebuild the PolyMolly soldier from the source GLB (not shipped in
+#    this repo — download "soldier" from https://polymolly.dev, then either place it at
+#    tools/source/poly_soldier/poly_soldier.glb or set POLY_SOLDIER_GLB=/path/to/poly_soldier.glb)
+godot --headless --path . --script res://tools/build_poly_soldier.gd
 ```
 
 `tools/gen_assets.py` (Python 3 + Pillow + NumPy) regenerates all textures, atlases and manifests. It reads CC0 source materials from an ambientCG cache (`$ASSET_CACHE_TEX`), a Poly Haven HDR sky (`$ASSET_CACHE_SKY`) and OFL fonts (`$ASSET_CACHE_FONTS`); the processed outputs are already committed, so running it is optional.
@@ -162,7 +172,7 @@ godot --headless --path . --script res://tools/build_ak47_loaf.gd
 ## Asset credits
 
 - **Textures & signage**: generated for this project by `tools/gen_assets.py` from CC0 ambientCG materials (Concrete042A, Concrete034, CorrugatedSteel009, MetalPlates006, Planks037A, etc.) and a CC0 Poly Haven sky, plus fully original drawn signs, decals and lettering. All sources are CC0; no attribution is required.
-- **Characters**: *Low-poly Soldier* from Mint's Free Animated 3D Characters, CC0 1.0 (https://github.com/mintdotgg/free-animated-3d-characters); `assets/models/soldier.glb`, licence in `assets/models/LICENSE-MINT-CC0.txt`. First-person hands/arms and third-person weapons are Riposte: Frontline baked models (below); *WRAD ARMS* CC0 1.0 licence noted in `assets/models/LICENSE-WRAD-CC0.txt`.
+- **Characters**: player and bot soldier: *soldier* rigged character from PolyMolly (Mercandi Media LLC), Poly Molly Free License v1.2 (https://polymolly.dev/license) — free for commercial use without attribution; no resale/redistribution of the raw files, no AI training. Baked into `assets/models/soldier_poly.res` by `tools/build_poly_soldier.gd` (merged 3,816-tri mesh with embedded palette textures, 25-bone skeleton, 37 clips; licence copy in `assets/models/LICENSE_POLYMOLLY.txt`; the raw GLB source is not redistributed). Animation clips may include motion from Quaternius' Universal Animation Library (CC0). The legacy CC0 Mint *Low-poly Soldier* from Mint's Free Animated 3D Characters (https://github.com/mintdotgg/free-animated-3d-characters; `assets/models/soldier.glb`, licence in `assets/models/LICENSE-MINT-CC0.txt`) remains in the tree unused at runtime. First-person hands/arms and third-person weapons are Riposte: Frontline baked models (below); *WRAD ARMS* CC0 1.0 licence noted in `assets/models/LICENSE-WRAD-CC0.txt`.
 - **Riposte: Frontline first-person viewmodel (hands, weapons, rig/IK, reload/bolt/fire animations) and third-person weapons**: from *Riposte: Frontline Source* by BenDBSS, MIT License (Copyright (c) 2026 BenDBSS), `https://github.com/BenDBSS/Riposte-Frontline-Source`; licence copy in `assets/models/LICENSE-RIPOSTE-MIT.txt`. Baked from Riposte's procedural geometry/animation code; none of the excluded Riposte assets (name/logo, music, Mixamo soldier animations `clips.bin/json`, hit sample, non-cleared sounds) are used.
 - **Gun sounds**: procedurally synthesised in-project (tiny 22 kHz mono WAVs in `assets/sounds/`, CC0).
 - **Weapons**: Riposte M9 / L96A1 models (MIT, see above) baked into `assets/models/riposte_w_*.res` and `riposte_vm_*.res`. The AK-47 uses *AK* by loafbrr_1, CC0 1.0 (https://opengameart.org/content/ak), converted to `assets/models/ak47_loaf_body.res` (rifle) and `assets/models/ak47_loaf_mag.res` (separate detachable magazine) with embedded 512px albedo/normal/RMAO PBR maps by `tools/build_ak47_loaf.gd` from the trimmed source in `tools/source/ak47_loaf/`; licence in `assets/models/LICENSE_AK47_LOAF_CC0.txt`. The earlier *High-poly AK-47* by Lamoot (`assets/models/ak47_highpoly.res`, `LICENSE_AK47_HIGHPOLY_CC0.txt`) and legacy *Ultimate Guns Pack* by Quaternius, CC0 1.0 GLBs remain in `assets/models/` (unused at runtime) with `LICENSE-QUATERNIUS-CC0.txt`.

@@ -389,8 +389,10 @@ func _update_bot(delta: float) -> void:
 	else:
 		bot.velocity.y -= main.GRAVITY * delta
 	bot.move_and_slide()
-	var bot_speed := Vector2(bot.velocity.x, bot.velocity.z).length()
-	bot_model.update_locomotion(bot_speed, bot.is_on_floor(), bot.velocity.y)
+	var wv := Vector3(bot.velocity.x, 0.0, bot.velocity.z)
+	var bot_speed := wv.length()
+	var local_v := bot_model.global_transform.basis.inverse() * wv
+	bot_model.update_locomotion(bot_speed, bot.is_on_floor(), bot.velocity.y, local_v)
 	if bot.position.y < -6.0:
 		_respawn_bot()
 

@@ -448,8 +448,9 @@ func _process(delta: float) -> void:
 		head.rotation.x = pitch + recoil.x
 		head.rotation.y = recoil.y
 		if player_model:
-			var sp := Vector2(player.velocity.x, player.velocity.z).length()
-			player_model.update_locomotion(sp, player.is_on_floor(), player.velocity.y)
+			var wv := Vector3(player.velocity.x, 0.0, player.velocity.z)
+			var local_v := player_model.global_transform.basis.inverse() * wv
+			player_model.update_locomotion(wv.length(), player.is_on_floor(), player.velocity.y, local_v)
 	if mode == "free":
 		var inp := Vector3.ZERO
 		if touch_mode and touch_joy_active:
