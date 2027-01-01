@@ -1,0 +1,39 @@
+{
+  "app": "HTTP Custom",
+  "profile_name": "juma",
+  "settings": {
+    "connection_type": "SSH",
+    "use_payload": true,
+    "ssh_host": "ssh.ethiodragon.sbs",
+    "ssh_port": 80,
+    "username": "penguintime",
+    "password": "8sJoFEdtFuH0",
+    "payload": "GET /cdn-cgi/trace HTTP/1.1[crlf]Host: [host][crlf][crlf]CF-RAY / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: Websocket[crlf]Connection: Keep-Alive[crlf]User-Agent: [ua][crlf]Upgrade: websocket[crlf][crlf]",
+    "remote_proxy": "104.18.8.127:80",
+    "proxy_host": "104.18.8.127",
+    "proxy_port": 80,
+    "proxy_type": "HTTP",
+    "sni": "",
+    "ssl_tls": false,
+    "v2ray": false
+  },
+  "original_hc_options": {
+    "config_name": "juma",
+    "hc_version": 645,
+    "connection_type_code": 1,
+    "expiry": "lifeTime",
+    "mobile_data_lock": true,
+    "extra_sniffer": true,
+    "lock_all_config": true,
+    "note_enabled": true,
+    "v2ray_enabled": false,
+    "slowdns_enabled": false
+  },
+  "notes": [
+    "Create an SSH profile in HTTP Custom and turn on payload/custom header mode.",
+    "Paste the payload exactly as one line; do not add spaces or line breaks.",
+    "Use 104.18.8.127:80 as the remote HTTP proxy, not as the SSH host.",
+    "Leave SNI blank and disable SSL/TLS; this profile uses plain HTTP port 80.",
+    "Do not enable V2Ray."
+  ]
+}
