@@ -233,21 +233,76 @@ def render_hc_payload(template, host, port, proxy_host, proxy_port, ua):
     return _HC_TOKEN_RE.sub(repl, template)
 
 
-def hc_payload_segments(template, host, port, proxy_host, proxy_port, ua):
+def _split_http_requests(data):
+    chunks = []
+    pos = 0
+    total = len(data)
+    while pos < total:
+        idx_crlf = data.find(b"\r\n\r\n", pos)
+        idx_lf = data.find(b"\n\n", pos)
+        if idx_lf >= 0 and (idx_crlf < 0 or idx_lf < idx_crlf):
+            end = idx_lf + 2
+        elif idx_crlf >= 0:
+            end = idx_crlf + 4
+        else:
+            chunks.append(data[pos:])
+            break
+        chunks.append(data[pos:end])
+        pos = end
+    return [chunk for chunk in chunks if chunk] or [b""]
+
+
+SPLIT_DELAYS = {
+    "instant_split": 0.0,
+    "split_instant": 0.0,
+    "split": 0.05,
+    "delay_split": 0.20,
+    "split_delay": 0.20,
+}
+STAGE_RESPONSE_TIMEOUT = 1.25
+FINAL_ERROR_GRACE = 1.0
+
+
+def hc_payload_plan(template, host, port, proxy_host, proxy_port, ua):
+    """Return (segments, auto_gate).
+
+    With no explicit split markers, split the rendered payload at HTTP
+    request boundaries and wait for each response before sending the next
+    request. This keeps the literal HC payload intact while avoiding sending
+    the CF-RAY upgrade request into an SSH stream when an endpoint upgrades
+    on the first request. Explicit [split]/[instant_split] markers keep
+    their HC chunking semantics.
+    """
+    if not _HC_SPLIT_RE.search(template):
+        rendered = render_hc_payload(
+            template, host, port, proxy_host, proxy_port, ua
+        )
+        requests = _split_http_requests(rendered.encode("utf-8"))
+        segments = []
+        for i, request in enumerate(requests):
+            has_more = i + 1 < len(requests)
+            segments.append((request, 0.0, has_more))
+        return segments, True
+
     chunks = _HC_SPLIT_RE.split(template)
     segments = []
     i = 0
     while i < len(chunks):
         piece = chunks[i]
         marker = chunks[i + 1].lower() if i + 1 < len(chunks) else ""
-        rendered = render_hc_payload(piece, host, port, proxy_host, proxy_port, ua)
+        rendered = render_hc_payload(
+            piece, host, port, proxy_host, proxy_port, ua
+        )
         if rendered:
-            delayed = marker in ("split", "delay_split", "split_delay")
-            segments.append((rendered.encode("utf-8"), delayed))
+            segments.append((
+                rendered.encode("utf-8"),
+                SPLIT_DELAYS.get(marker, 0.0),
+                False,
+            ))
         i += 2
     if not segments:
-        segments = [(b"", False)]
-    return segments
+        segments = [(b"", 0.0, False)]
+    return segments, False
 
 
 def _find_header_end(buf):
@@ -386,9 +441,15 @@ def ws_upgrade(payload_host, payload_port, connect_host=None, connect_port=None,
         ua = os.environ.get("TUNNEL_UA") or DEFAULT_HC_UA
 
     target = "%s:%d" % (connect_host, connect_port)
-    segments = hc_payload_segments(
+    segments, auto_gate = hc_payload_plan(
         template, payload_host, payload_port, connect_host, connect_port, ua
     )
+    expected_responses = 0
+    for data, _delay, _wait in segments:
+        if data:
+            expected_responses += len(_split_http_requests(data))
+    if expected_responses < 1:
+        expected_responses = 1
     try:
         s = socket.create_connection((connect_host, connect_port), timeout=15)
     except Exception as exc:
@@ -397,93 +458,229 @@ def ws_upgrade(payload_host, payload_port, connect_host=None, connect_port=None,
         peer = s.getpeername()[0]
     except Exception:
         peer = "?"
-    statuses = []
-    last_body = b""
+    state = {
+        "buf": b"",
+        "statuses": [],
+        "last_body": b"",
+        "complete": 0,
+    }
     deadline = time.time() + 15.0
-    saw_error_response = False
-    try:
-        for i, (data, delayed) in enumerate(segments):
+    error_seen_at = None
+
+    def fail(extra=""):
+        return _upgrade_error(
+            state["statuses"], state["last_body"], target, peer,
+            payload_host, payload_port, extra
+        )
+
+    def send_bytes(data):
+        if not data:
+            return
+        try:
             s.sendall(data)
-            if delayed and i + 1 < len(segments):
-                time.sleep(0.05)
-        buf = b""
+        except OSError as exc:
+            raise fail(str(exc))
+
+    def pump(timeout):
+        wait = max(0.0, timeout)
+        try:
+            readable, _, _ = select.select([s], [], [], wait)
+        except OSError as exc:
+            raise fail(str(exc))
+        if not readable:
+            return "timeout"
+        try:
+            chunk = s.recv(65536)
+        except OSError as exc:
+            raise fail(str(exc))
+        if not chunk:
+            return "eof"
+        state["buf"] += chunk
+        if len(state["buf"]) > 262144:
+            raise fail("HTTP upgrade response too large")
+        return "data"
+
+    def consume():
         while True:
+            buf = state["buf"]
             info = _parse_http_response(buf)
-            if info is not None:
-                if info.get("error"):
-                    raise _upgrade_error(
-                        statuses, last_body, target, peer, payload_host,
-                        payload_port, info["error"]
-                    )
-                if info.get("need") == "close":
-                    body = buf[info.get("header_bytes", 0):]
-                    s.settimeout(1.5)
-                    try:
-                        while len(body) < 4096:
-                            chunk = s.recv(4096)
-                            if not chunk:
-                                break
-                            body += chunk
-                    except Exception:
-                        pass
-                    statuses.append(info["status_line"])
-                    raise _upgrade_error(
-                        statuses, body, target, peer, payload_host, payload_port
-                    )
-                if info.get("need") != "body":
-                    consumed = info["consumed"]
-                    body = buf[info.get("header_bytes", 0):consumed]
-                    last_body = body or last_body
-                    buf = buf[consumed:]
-                    statuses.append(info["status_line"])
-                    if info["code"] == 101:
-                        s.settimeout(None)
-                        return s, buf, {
-                            "statuses": statuses,
-                            "connected": target,
-                            "peer": peer,
-                            "payload_host": payload_host,
-                            "payload_port": payload_port,
-                        }
-                    if info["code"] >= 400:
-                        saw_error_response = True
-                    # Keep looking: the HC payload pipelines a trace request
-                    # before the CF-RAY WebSocket upgrade request.
-                    continue
-            remaining = deadline - time.time()
-            if remaining <= 0:
-                raise _upgrade_error(
-                    statuses, last_body, target, peer, payload_host,
-                    payload_port, "timed out waiting for HTTP 101"
-                )
-            if saw_error_response and not buf:
-                s.settimeout(min(1.0, remaining))
-            else:
-                s.settimeout(min(5.0, remaining))
-            try:
-                chunk = s.recv(65536)
-            except socket.timeout:
-                if saw_error_response and not buf:
-                    raise _upgrade_error(
-                        statuses, last_body, target, peer, payload_host,
-                        payload_port
-                    )
-                if time.time() >= deadline:
-                    raise _upgrade_error(
-                        statuses, last_body, target, peer, payload_host,
-                        payload_port, "timed out waiting for HTTP 101"
-                    )
+            if info is None:
+                return None
+            if info.get("error"):
+                return "error", info
+            if info.get("need") == "body":
+                return None
+            if info.get("need") == "close":
+                return "close", info
+            consumed = info["consumed"]
+            body = buf[info.get("header_bytes", 0):consumed]
+            state["buf"] = buf[consumed:]
+            if body:
+                state["last_body"] = body
+            state["statuses"].append(info["status_line"])
+            if info["code"] == 101:
+                return "upgraded", info
+            if info["code"] < 200:
                 continue
-            if not chunk:
-                raise _upgrade_error(
-                    statuses, last_body, target, peer, payload_host,
-                    payload_port, "server closed connection before HTTP 101"
+            state["complete"] += 1
+            return "complete", info
+
+    def finish_upgrade():
+        s.settimeout(None)
+        return s, state["buf"], {
+            "statuses": list(state["statuses"]),
+            "connected": target,
+            "peer": peer,
+            "payload_host": payload_host,
+            "payload_port": payload_port,
+        }
+
+    def handle_info(action_info):
+        action, info = action_info
+        if action == "upgraded":
+            return finish_upgrade()
+        if action == "error":
+            raise fail(info["error"])
+        if action == "complete":
+            return None
+        if action == "close":
+            state["statuses"].append(info["status_line"])
+            header_bytes = info.get("header_bytes", 0)
+            end_at = time.time() + 1.5
+            while time.time() < end_at:
+                result = pump(min(0.5, end_at - time.time()))
+                if result == "eof":
+                    break
+            body = state["buf"][header_bytes:]
+            if body:
+                state["last_body"] = body
+            raise fail()
+        return None
+
+    def note_complete(info):
+        nonlocal error_seen_at
+        if info["code"] >= 400 and error_seen_at is None:
+            error_seen_at = time.time()
+
+    try:
+        if not any(seg[0] for seg in segments):
+            raise fail("empty WebSocket payload")
+
+        if auto_gate:
+            idx = 0
+            pipelined = False
+            while idx < len(segments):
+                send_bytes(segments[idx][0])
+                stage_received_any = False
+                if idx + 1 < len(segments):
+                    stage_timeout_at = min(
+                        deadline, time.time() + STAGE_RESPONSE_TIMEOUT
+                    )
+                elif error_seen_at is not None:
+                    stage_timeout_at = min(
+                        deadline, error_seen_at + FINAL_ERROR_GRACE
+                    )
+                else:
+                    stage_timeout_at = deadline
+                completed = None
+                while True:
+                    action_info = consume()
+                    if action_info is not None:
+                        result = handle_info(action_info)
+                        if result is not None:
+                            return result
+                        if action_info[0] == "complete":
+                            completed = action_info[1]
+                            note_complete(completed)
+                            break
+                        continue
+                    now = time.time()
+                    if now >= deadline:
+                        raise fail("timed out waiting for HTTP 101")
+                    if now >= stage_timeout_at:
+                        break
+                    result = pump(min(
+                        1.0, stage_timeout_at - now, deadline - now
+                    ))
+                    if result == "eof":
+                        raise fail(
+                            "server closed connection before HTTP 101"
+                        )
+                    if result == "data":
+                        stage_received_any = True
+                        if stage_timeout_at < deadline:
+                            stage_timeout_at = deadline
+                if completed is not None:
+                    idx += 1
+                    continue
+                if stage_received_any:
+                    continue
+                # The server did not answer this request within the stage
+                # timeout; fall back to pipelining the remaining requests.
+                pipelined = True
+                idx += 1
+                while idx < len(segments):
+                    send_bytes(segments[idx][0])
+                    idx += 1
+                break
+            if not pipelined:
+                raise fail()
+
+        else:
+            for data, delay, _wait in segments:
+                send_bytes(data)
+                delay_until = time.time() + delay
+                while True:
+                    action_info = consume()
+                    if action_info is not None:
+                        result = handle_info(action_info)
+                        if result is not None:
+                            return result
+                        if action_info[0] == "complete":
+                            note_complete(action_info[1])
+                    now = time.time()
+                    if now >= delay_until:
+                        break
+                    if now >= deadline:
+                        raise fail("timed out waiting for HTTP 101")
+                    result = pump(min(delay_until - now, deadline - now))
+                    if result == "eof":
+                        raise fail(
+                            "server closed connection before HTTP 101"
+                        )
+
+        # All payload segments have been sent. Keep reading responses until
+        # a 101 upgrade, a terminal error, or the deadline.
+        while True:
+            action_info = consume()
+            if action_info is not None:
+                result = handle_info(action_info)
+                if result is not None:
+                    return result
+                if action_info[0] == "complete":
+                    info = action_info[1]
+                    note_complete(info)
+                    if state["complete"] >= expected_responses:
+                        raise fail()
+                    continue
+            if state["complete"] >= expected_responses:
+                raise fail()
+            now = time.time()
+            if now >= deadline:
+                raise fail("timed out waiting for HTTP 101")
+            if error_seen_at is not None and not state["buf"]:
+                if now - error_seen_at >= FINAL_ERROR_GRACE:
+                    raise fail()
+            wait_for = min(1.0, deadline - now)
+            if error_seen_at is not None and not state["buf"]:
+                wait_for = min(
+                    wait_for,
+                    max(0.0, error_seen_at + FINAL_ERROR_GRACE - now),
                 )
-            buf += chunk
-            if len(buf) > 262144:
-                raise _upgrade_error(
-                    statuses, last_body, target, peer, payload_host,
-                    payload_port, "HTTP upgrade response too large"
+            result = pump(wait_for)
+            if result == "eof":
+                raise fail(
+                    "server closed connection before HTTP 101"
                 )
     except Exception as exc:
         try:
@@ -492,9 +689,7 @@ def ws_upgrade(payload_host, payload_port, connect_host=None, connect_port=None,
             pass
         if isinstance(exc, RuntimeError):
             raise
-        raise _upgrade_error(
-            statuses, last_body, target, peer, payload_host, payload_port, str(exc)
-        )
+        raise fail(str(exc))
 
 
 def cmd_wsproxy(argv):
