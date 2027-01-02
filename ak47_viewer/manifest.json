@@ -1,0 +1,1387 @@
+{
+  "gun_id": 40,
+  "weapon": "AK-47",
+  "source": "Blood Strike base MPK + official current patch CDN (patch version 202612301205; android_astc_512 textures, common meshes/materials)",
+  "slots": [
+    {
+      "slot": "receiver",
+      "part": "AKv2_H_P4v1",
+      "model": "AKv2_H_P4v1",
+      "folder": "Effect/Effect_com/ytwf",
+      "mesh": "Mesh_AKv2_H_P4v1",
+      "material": "AKv2_H_P4v1_mat",
+      "vertices": 7111,
+      "triangles": 5408,
+      "bbox": [
+        -0.02443,
+        -0.1197,
+        -0.00923,
+        0.02531,
+        0.00764,
+        0.29917,
+        0.00044,
+        -0.05603,
+        0.14497,
+        0.3084
+      ],
+      "formats": [
+        "P3F_N4B_T2F_T4F",
+        "T4H_B4H",
+        "W4B_I4B",
+        "None"
+      ],
+      "textures": {
+        "base": "AKv2_H_P4v1_d",
+        "normal": "AKv1_H_P4v2_nor",
+        "mix": "AKv2_H_P4v1_m"
+      }
+    },
+    {
+      "slot": "barrel",
+      "part": "AKv1_H_P2v1",
+      "model": "AKv1_H_P2v1",
+      "folder": "Character/Weaponry/AR/AR01v13",
+      "mesh": "Mesh_AKv1_H_P2v1",
+      "material": "AKv1_H_P2v1_mat",
+      "vertices": 7107,
+      "triangles": 6043,
+      "bbox": [
+        -0.02183,
+        -0.07979,
+        0.25453,
+        0.02625,
+        0.01103,
+        0.647,
+        0.00221,
+        -0.03438,
+        0.45076,
+        0.39247
+      ],
+      "formats": [
+        "P3F_N4B_T2F_T4F",
+        "T4H_B4H",
+        "W4B_I4B",
+        "None"
+      ],
+      "textures": {
+        "base": "AKv1_H_P2v1_d",
+        "normal": "AKv1_H_P2v1_n",
+        "mix": "AKv1_H_P2v1_m"
+      }
+    },
+    {
+      "slot": "barrel",
+      "part": "AKv1_H_P2v2",
+      "model": "AKv1_H_P2v2",
+      "folder": "Character/Weaponry/AR/AR01v13",
+      "mesh": "Mesh_AKv1_H_P2v2",
+      "material": "AKv1_H_P2v2_mat",
+      "vertices": 7884,
+      "triangles": 4603,
+      "bbox": [
+        -0.02445,
+        -0.07179,
+        0.25445,
+        0.02587,
+        0.01093,
+        0.64277,
+        0.00071,
+        -0.03043,
+        0.44861,
+        0.38832
+      ],
+      "formats": [
+        "P3F_N4B_T2F_T4F",
+        "T4H_B4H",
+        "W4B_I4B",
+        "None"
+      ],
+      "textures": {
+        "base": "AKv1_H_P2v2_d",
+        "normal": "AKv1_H_P2v2_n",
+        "mix": "AKv1_H_P2v2_m"
+      }
+    },
+    {
+      "slot": "barrel",
+      "part": "AKv1_H_P2v3",
+      "model": "AKv1_H_P2v3",
+      "folder": "Character/Weaponry/AR/AR01v13",
+      "mesh": "Mesh_AKv1_H_P2v3",
+      "material": "AKv1_H_P2v3_mat.001",
+      "vertices": 6692,
+      "triangles": 3870,
+      "bbox": [
+        -0.02875,
+        -0.072,
+        0.25409,
+        0.02875,
+        0.01103,
+        0.64598,
+        -0.0,
+        -0.03048,
+        0.45004,
+        0.39188
+      ],
+      "formats": [
+        "P3F_N4B_T2F_T4F",
+        "T4H_B4H",
+        "W4B_I4B",
+        "None"
+      ],
+      "textures": {
+        "base": "AKv1_H_P2v3_d",
+        "normal": "AKv1_H_P2v3_n",
+        "mix": "AKv1_H_P2v3_m"
+      }
+    },
+    {
+      "slot": "barrel",
+      "part": "AKv1_H_P2v5",
+      "model": "AKv1_H_P2v5",
+      "folder": "Character/Weaponry/AR/AR01v13",
+      "mesh": "Mesh_AKv1_H_P2v5",
+      "material": "AKv1_H_P2v5_mat",
+      "vertices": 4977,
+      "triangles": 3331,
+      "bbox": [
+        -0.02164,
+        -0.07222,
+        0.25481,
+        0.02164,
+        0.01166,
+        0.64369,
+        0.0,
+        -0.03028,
+        0.44925,
+        0.38888
+      ],
+      "formats": [
+        "P3F_N4B_T2F_T4F",
+        "T4H_B4H",
+        "W4B_I4B",
+        "None"
+      ],
+      "textures": {
+        "base": "AKv1_H_P2v5_d",
+        "normal": "AKv1_H_P2v5_n",
+        "mix": "AKv1_H_P2v5_m"
+      }
+    },
+    {
+      "slot": "barrel",
+      "part": "AKv1_H_P2v6",
+      "model": "AKv1_H_P2v6",
+      "folder": "Character/Weaponry/AR/AR01v13",
+      "mesh": "Mesh_AKv1_H_P2v6",
+      "material": "AKv1_H_P2v6_mat",
+      "vertices": 6109,
+      "triangles": 4785,
+      "bbox": [
+        -0.02714,
+        -0.07887,
+        0.2427,
+        0.02714,
+        0.01103,
+        0.64346,
+        0.0,
+        -0.03392,
+        0.44308,
+        0.40076
+      ],
+      "formats": [
+        "P3F_C4B_N4B_T2F_T2F_T4F",
+        "T4H_B4H",
+        "W4B_I4B",
+        "None"
+      ],
+      "textures": {
+        "base": "AKv1_H_P2v6_d",
+        "normal": "AKv1_H_P2v6_nor",
+        "mix": "AKv1_H_P2v6_m_copy"
+      }
+    },
+    {
+      "slot": "mag",
+      "part": "AKv1_H_P3v1",
+      "model": "AKv1_H_P3v1",
+      "folder": "Character/Weaponry/AR/AR01v13",
+      "mesh": "Mesh_AKv1_H_P3v1",
+      "material": "AKv1_H_P3v1_mat",
+      "vertices": 1280,
+      "triangles": 1000,
+      "bbox": [
+        -0.01499,
+        -0.24604,
+        0.13639,
+        0.01499,
+        -0.05205,
+        0.28944,
+        -0.0,
+        -0.14905,
+        0.21292,
+        0.19398
+      ],
+      "formats": [
+        "P3F_N4B_T2F_T4F",
+        "T4H_B4H",
+        "W4B_I4B",
+        "None"
+      ],
+      "textures": {
+        "base": "AKv1_H_P3v1_d",
+        "normal": "AKv1_H_P3v1_n",
+        "mix": "AKv1_H_P3v1_m1"
+      }
+    },
+    {
+      "slot": "mag",
+      "part": "AKv1_H_P3v2",
+      "model": "AKv1_H_P3v2",
+      "folder": "Character/Weaponry/AR/AR01v13",
+      "mesh": "Mesh_AKv1_H_P3v2",
+      "material": "MultiMat_0",
+      "vertices": 1431,
+      "triangles": 1000,
+      "bbox": [
+        -0.05373,
+        -0.19985,
+        0.13329,
+        0.05379,
+        -0.05174,
+        0.23632,
+        3e-05,
+        -0.1258,
+        0.1848,
+        0.14811
+      ],
+      "formats": [
+        "P3F_N4B_T2F_T4F",
+        "T4H_B4H",
+        "W4B_I4B",
+        "None"
+      ],
+      "textures": {
+        "base": "AKv1_H_P3v2_d",
+        "normal": "AKv1_H_P3v2_n",
+        "mix": "AKv1_H_P3v2_m1"
+      }
+    },
+    {
+      "slot": "mag",
+      "part": "AKv1_H_P3v5",
+      "model": "AKv1_H_P3v5",
+      "folder": "Character/Weaponry/AR/AR01v13",
+      "mesh": "Mesh_AKv1_H_P3v5",
+      "material": "AKv1_H_P3v5_mat",
+      "vertices": 1074,
+      "triangles": 716,
+      "bbox": [
+        -0.0159,
+        -0.23457,
+        0.13422,
+        0.01589,
+        -0.04473,
+        0.25528,
+        -0.0,
+        -0.13965,
+        0.19475,
+        0.18984
+      ],
+      "formats": [
+        "P3F_N4B_T2F_T4F",
+        "T4H_B4H",
+        "W4B_I4B",
+        "None"
+      ],
+      "textures": {
+        "base": "AKv1_H_P3v5_d",
+        "normal": "AKv1_H_P3v5_n",
+        "mix": "AKv1_H_P3v5_m1"
+      }
+    },
+    {
+      "slot": "grip",
+      "part": "AKv1_H_P5v1",
+      "model": "AKv1_H_P5v1",
+      "folder": "Character/Weaponry/AR/AR01v13",
+      "mesh": "Mesh_AKv1_H_P5v1",
+      "material": "AKv1_H_P5v1_mat",
+      "vertices": 599,
+      "triangles": 500,
+      "bbox": [
+        -0.01931,
+        -0.19315,
+        -0.01359,
+        0.01927,
+        -0.07993,
+        0.06103,
+        -2e-05,
+        -0.13654,
+        0.02372,
+        0.11322
+      ],
+      "formats": [
+        "P3F_N4B_T2F_T4F",
+        "T4H_B4H",
+        "W4B_I4B",
+        "None"
+      ],
+      "textures": {
+        "base": "AKv1_H_P5v1_d",
+        "normal": "AKv1_H_P5v1_n",
+        "mix": "AKv1_H_P5v1_m"
+      }
+    },
+    {
+      "slot": "stock",
+      "part": "AKv1_H_P6v1",
+      "model": "AKv1_H_P6v1",
+      "folder": "Character/Weaponry/AR/AR01v13",
+      "mesh": "Mesh_AKv1_H_P6v1",
+      "material": "AKv1_H_P6v1_mat",
+      "vertices": 1476,
+      "triangles": 1304,
+      "bbox": [
+        -0.01746,
+        -0.13579,
+        -0.26866,
+        0.0201,
+        -0.03747,
+        -0.00742,
+        0.00132,
+        -0.08663,
+        -0.13804,
+        0.26124
+      ],
+      "formats": [
+        "P3F_N4B_T2F_T4F",
+        "T4H_B4H",
+        "W4B_I4B",
+        "None"
+      ],
+      "textures": {
+        "base": "AKv1_H_P6v1_d",
+        "normal": "AKv1_H_P6v1_n",
+        "mix": "AKv1_H_P6v1_m"
+      }
+    },
+    {
+      "slot": "stock",
+      "part": "AKv1_H_P6v2",
+      "model": "AKv1_H_P6v2",
+      "folder": "Character/Weaponry/AR/AR01v13",
+      "mesh": "Mesh_AKv1_H_P6v2",
+      "material": "AKv1_H_P6v2_mat",
+      "vertices": 1002,
+      "triangles": 658,
+      "bbox": [
+        -0.02724,
+        -0.16114,
+        -0.24145,
+        0.02058,
+        -0.03731,
+        -0.00929,
+        -0.00333,
+        -0.09922,
+        -0.12537,
+        0.23215
+      ],
+      "formats": [
+        "P3F_N4B_T2F_T4F",
+        "T4H_B4H",
+        "W4B_I4B",
+        "None"
+      ],
+      "textures": {
+        "base": "AKv1_H_P6v2_d",
+        "normal": "AKv1_H_P6v2_n",
+        "mix": "AKv1_H_P6v2_m"
+      }
+    },
+    {
+      "slot": "stock",
+      "part": "AKv1_H_P6v3",
+      "model": "AKv1_H_P6v3",
+      "folder": "Character/Weaponry/AR/AR01v13",
+      "mesh": "Mesh_AKv1_H_P6v3",
+      "material": "AKv1_H_P6v3_mat",
+      "vertices": 4663,
+      "triangles": 3642,
+      "bbox": [
+        -0.02928,
+        -0.13844,
+        -0.23048,
+        0.01712,
+        -0.02959,
+        -0.0071,
+        -0.00608,
+        -0.08401,
+        -0.11879,
+        0.22338
+      ],
+      "formats": [
+        "P3F_N4B_T2F_T4F",
+        "T4H_B4H",
+        "W4B_I4B",
+        "None"
+      ],
+      "textures": {
+        "base": "AKv1_H_P6v3_d",
+        "normal": "AKv1_H_P6v3_n",
+        "mix": "AKv1_H_P6v3_m"
+      }
+    },
+    {
+      "slot": "stock",
+      "part": "AKv1_H_P6v4",
+      "model": "AKv1_H_P6v4",
+      "folder": "Character/Weaponry/AR/AR01v13",
+      "mesh": "Mesh_AKv1_H_P6v4",
+      "material": "AKv1_H_P6v4_mat.001",
+      "vertices": 1468,
+      "triangles": 987,
+      "bbox": [
+        -0.03426,
+        -0.16722,
+        -0.26514,
+        0.01738,
+        -0.02846,
+        -0.00716,
+        -0.00844,
+        -0.09784,
+        -0.13615,
+        0.25798
+      ],
+      "formats": [
+        "P3F_N4B_T2F_T4F",
+        "T4H_B4H",
+        "W4B_I4B",
+        "None"
+      ],
+      "textures": {
+        "base": "AKv1_H_P6v4_d",
+        "normal": "AKv1_H_P6v4_n",
+        "mix": "AKv1_H_P6v4_m"
+      }
+    },
+    {
+      "slot": "sight",
+      "part": "AKv1_H_P8v1",
+      "model": "AKv1_H_P8v1",
+      "folder": "Character/Weaponry/AR/AR01v13",
+      "mesh": "Mesh_AKv1_H_P8v1",
+      "material": "AKv1_H_P8v1_mat",
+      "vertices": 740,
+      "triangles": 446,
+      "bbox": [
+        -0.01383,
+        -0.00342,
+        0.03417,
+        0.01383,
+        0.01104,
+        0.05596,
+        0.0,
+        0.00381,
+        0.04506,
+        0.02766
+      ],
+      "formats": [
+        "P3F_N4B_T2F_T4F",
+        "T4H_B4H",
+        "W4B_I4B",
+        "None"
+      ],
+      "textures": {
+        "base": "AKv1_H_P8v1_d",
+        "normal": "AKv1_H_P8v1_n",
+        "mix": "AKv1_H_P8v1_m"
+      }
+    },
+    {
+      "slot": "bolt",
+      "part": "AKv1_H_P9v1",
+      "model": "AKv1_H_P9v1",
+      "folder": "Character/Weaponry/AR/AR01v13",
+      "mesh": "Mesh_AKv1_H_P9v1",
+      "material": "AKv1_H_P9v1_mat",
+      "vertices": 769,
+      "triangles": 590,
+      "bbox": [
+        -0.04756,
+        -0.05365,
+        0.13043,
+        0.01492,
+        -0.01029,
+        0.30173,
+        -0.01632,
+        -0.03197,
+        0.21608,
+        0.1713
+      ],
+      "formats": [
+        "P3F_N4B_T2F_T4F",
+        "T4H_B4H",
+        "W4B_I4B",
+        "None"
+      ],
+      "textures": {
+        "base": "AKv1_H_P9v1_d",
+        "normal": "AKv1_H_P9v1_n",
+        "mix": "AKv1_H_P9v1_m"
+      }
+    }
+  ],
+  "sockets": [
+    "HP_gun",
+    "HP_barrel_attach",
+    "HP_acog",
+    "HP_trigger",
+    "HP_stock_attach",
+    "HP_mag_attach",
+    "HP_Hand_Left_IK",
+    "HP_bullet_loose",
+    "HP_pistolgrip_attach",
+    "HP_brass",
+    "HP_cosmetic",
+    "HP_bolt",
+    "HP_tip",
+    "HP_laser_attach",
+    "HP_grip_attach",
+    "HP_sight_f",
+    "HP_sight",
+    "HP_flash",
+    "HP_laser_attach_fx"
+  ],
+  "skeleton": "Char/Weapon/AK47/base.skeleton (weapon bolt) + Char/Animation_test_JP/base.skeleton (FPS arms)",
+  "textures": [
+    "AKv1_H_P2v1_d",
+    "AKv1_H_P2v1_m",
+    "AKv1_H_P2v1_n",
+    "AKv1_H_P2v2_d",
+    "AKv1_H_P2v2_m",
+    "AKv1_H_P2v2_n",
+    "AKv1_H_P2v3_d",
+    "AKv1_H_P2v3_m",
+    "AKv1_H_P2v3_n",
+    "AKv1_H_P2v5_d",
+    "AKv1_H_P2v5_m",
+    "AKv1_H_P2v5_n",
+    "AKv1_H_P2v6_d",
+    "AKv1_H_P2v6_m_copy",
+    "AKv1_H_P2v6_nor",
+    "AKv1_H_P3v1_d",
+    "AKv1_H_P3v1_m1",
+    "AKv1_H_P3v1_n",
+    "AKv1_H_P3v2_d",
+    "AKv1_H_P3v2_m1",
+    "AKv1_H_P3v2_n",
+    "AKv1_H_P3v5_d",
+    "AKv1_H_P3v5_m1",
+    "AKv1_H_P3v5_n",
+    "AKv1_H_P4v2_nor",
+    "AKv1_H_P5v1_d",
+    "AKv1_H_P5v1_m",
+    "AKv1_H_P5v1_n",
+    "AKv1_H_P6v1_d",
+    "AKv1_H_P6v1_m",
+    "AKv1_H_P6v1_n",
+    "AKv1_H_P6v2_d",
+    "AKv1_H_P6v2_m",
+    "AKv1_H_P6v2_n",
+    "AKv1_H_P6v3_d",
+    "AKv1_H_P6v3_m",
+    "AKv1_H_P6v3_n",
+    "AKv1_H_P6v4_d",
+    "AKv1_H_P6v4_m",
+    "AKv1_H_P6v4_n",
+    "AKv1_H_P8v1_d",
+    "AKv1_H_P8v1_m",
+    "AKv1_H_P8v1_n",
+    "AKv1_H_P9v1_d",
+    "AKv1_H_P9v1_m",
+    "AKv1_H_P9v1_n",
+    "AKv2_H_P4v1_d",
+    "AKv2_H_P4v1_m",
+    "SVDv10_H_P8v59_m",
+    "Sight_H_P8V16_03_d",
+    "Sight_H_P8V16_03_n",
+    "Sight_H_P8V16_04_d",
+    "Sight_H_P8V16_04_n",
+    "Sight_H_P8V17_03_d",
+    "Sight_H_P8V17_03_n",
+    "Sight_H_P8V17_04_d",
+    "Sight_H_P8V17_04_n",
+    "Sight_H_P8V18_02_d",
+    "Sight_H_P8V18_03_d",
+    "Sight_H_P8V18_03_n",
+    "Sight_H_P8V18_04_n",
+    "Sight_H_P8V1_d",
+    "Sight_H_P8V1_nor",
+    "Sight_H_P8V20_02_d",
+    "Sight_H_P8V20_02_n",
+    "Sight_H_P8V20_03_d",
+    "Sight_H_P8V20_03_n",
+    "Sight_H_P8V22_03_d",
+    "Sight_H_P8V22_03_n",
+    "Sight_H_P8V22_04_d",
+    "Sight_H_P8V22_04_n",
+    "Sight_H_P8V22_d",
+    "Sight_H_P8V22_n",
+    "Sight_H_P8V23_02_d",
+    "Sight_H_P8V23_03_d",
+    "Sight_H_P8V23_03_n",
+    "Sight_H_P8V23_04_d",
+    "Sight_H_P8V23_04_n",
+    "Sight_H_P8V29_03_d",
+    "Sight_H_P8V29_03_m",
+    "Sight_H_P8V29_03_n",
+    "Sight_H_P8V30_02_d",
+    "Sight_H_P8V30_03_d",
+    "Sight_H_P8V30_03_n",
+    "Sight_H_P8V30_04_d",
+    "Sight_H_P8V30_04_n",
+    "Sight_H_P8V33_03_d",
+    "Sight_H_P8V33_03_n",
+    "Sight_H_P8V7_d",
+    "Sight_H_P8V7_nor",
+    "Sight_H_P8v16_m3",
+    "Sight_H_P8v16_m4",
+    "Sight_H_P8v17_m3",
+    "Sight_H_P8v17_m4",
+    "Sight_H_P8v18_m3",
+    "Sight_H_P8v18_m4",
+    "Sight_H_P8v19_mat_tBaseMap1",
+    "Sight_H_P8v19_mat_tMixMap1",
+    "Sight_H_P8v19_mat_tNormalMap1",
+    "Sight_H_P8v1_m2",
+    "Sight_H_P8v20_m3",
+    "Sight_H_P8v21_mat_tBaseMap1",
+    "Sight_H_P8v21_mat_tMixMap1",
+    "Sight_H_P8v21_mat_tNormalMap1",
+    "Sight_H_P8v22_m3",
+    "Sight_H_P8v22_m4",
+    "Sight_H_P8v23_m3",
+    "Sight_H_P8v23_m4",
+    "Sight_H_P8v31_m3",
+    "Sight_H_P8v32_m",
+    "Sight_H_P8v32_m3",
+    "Sight_H_P8v33_m3",
+    "Sight_H_P8v34_d",
+    "Sight_H_P8v34_m",
+    "Sight_H_P8v34_nor",
+    "Sight_H_P8v35_mat_tBaseMap1",
+    "Sight_H_P8v35_mat_tMixMap1",
+    "Sight_H_P8v35_mat_tNormalMap1",
+    "Sight_H_P8v40_m3",
+    "Sight_H_P8v40_m4",
+    "Sight_H_P8v55_d",
+    "Sight_H_P8v55_m",
+    "Sight_H_P8v55_nor",
+    "Sight_H_P8v59_d",
+    "Sight_H_P8v59_nor",
+    "Sight_H_P8v65_d",
+    "Sight_H_P8v65_m",
+    "Sight_H_P8v65_nor",
+    "Sight_H_P8v7_m",
+    "char_male_10037mv24_hand_d",
+    "char_male_10037mv24_hand_n"
+  ],
+  "note": "Base receiver resolved from shared Effect/Effect_com/ytwf/AKv2_H_P4v1 (same AKv1 P4 receiver family). Mesh coords are in assembled weapon space.",
+  "patch_version": "202612301205",
+  "patch_sections": [
+    "common",
+    "android_astc_512"
+  ],
+  "texture_count": 131,
+  "optics": [
+    {
+      "key": "optic_none",
+      "label": "None (iron sights)",
+      "model": null,
+      "tris": 0
+    },
+    {
+      "key": "opt_p8v1",
+      "label": "P8v1 \u00b7 Compact red dot",
+      "model": "Sight_H_P8v1",
+      "mesh": "Mesh_Sight_H_P8v1",
+      "folder": "Character/Weaponry/AR/AKv19",
+      "material": "Sight_H_P8v1_mat",
+      "vertices": 4039,
+      "triangles": 2865,
+      "bbox": [
+        -0.01968,
+        0.00698,
+        0.06098,
+        0.02398,
+        0.05236,
+        0.13322,
+        0.00215,
+        0.02967,
+        0.0971,
+        0.07224
+      ],
+      "textures": {
+        "base": "Sight_H_P8V1_d",
+        "normal": "Sight_H_P8V1_nor",
+        "mix": "Sight_H_P8v1_m2"
+      },
+      "groups": 1
+    },
+    {
+      "key": "opt_p8v7",
+      "label": "P8v7 \u00b7 Compact red dot",
+      "model": "Sight_H_P8v7",
+      "mesh": "Mesh_Sight_H_P8v7",
+      "folder": "Character/Weaponry/AR/AKv19",
+      "material": "Sight_H_P8v7_mat",
+      "vertices": 4148,
+      "triangles": 2923,
+      "bbox": [
+        -0.02732,
+        0.00682,
+        0.06152,
+        0.02742,
+        0.05794,
+        0.14368,
+        5e-05,
+        0.03238,
+        0.1026,
+        0.08216
+      ],
+      "textures": {
+        "base": "Sight_H_P8V7_d",
+        "normal": "Sight_H_P8V7_nor",
+        "mix": "Sight_H_P8v7_m"
+      },
+      "groups": 1
+    },
+    {
+      "key": "opt_p8v16",
+      "label": "P8v16 \u00b7 Compact reflex",
+      "model": "Sight_H_P8v16",
+      "mesh": "Mesh_Sight_H_P8v16",
+      "folder": "Character/Weaponry/AR/AKv19",
+      "material": "Sight_H_P8V16_mat_0",
+      "vertices": 3860,
+      "triangles": 1458,
+      "bbox": [
+        -0.01754,
+        0.00732,
+        0.07292,
+        0.01843,
+        0.04828,
+        0.12668,
+        0.00044,
+        0.0278,
+        0.0998,
+        0.05376
+      ],
+      "textures": {
+        "base": "Sight_H_P8V16_03_d",
+        "normal": "Sight_H_P8V16_03_n",
+        "mix": "Sight_H_P8v16_m3"
+      },
+      "groups": 2
+    },
+    {
+      "key": "opt_p8v17",
+      "label": "P8v17 \u00b7 Reflex sight",
+      "model": "Sight_H_P8v17",
+      "mesh": "Mesh_Sight_H_P8v17",
+      "folder": "Character/Weaponry/AR/AKv19",
+      "material": "Sight_H_P8V17_mat_1",
+      "vertices": 3817,
+      "triangles": 2834,
+      "bbox": [
+        -0.03016,
+        0.00495,
+        0.06557,
+        0.01474,
+        0.05654,
+        0.1368,
+        -0.00771,
+        0.03074,
+        0.10118,
+        0.07124
+      ],
+      "textures": {
+        "base": "Sight_H_P8V17_03_d",
+        "normal": "Sight_H_P8V17_03_n",
+        "mix": "Sight_H_P8v17_m3"
+      },
+      "groups": 2
+    },
+    {
+      "key": "opt_p8v18",
+      "label": "P8v18 \u00b7 Micro red dot",
+      "model": "Sight_H_P8v18",
+      "mesh": "Mesh_Sight_H_P8v18",
+      "folder": "Character/Weaponry/AR/AKv19",
+      "material": "Sight_H_P8V18_mat_0",
+      "vertices": 3053,
+      "triangles": 1386,
+      "bbox": [
+        -0.01499,
+        0.00746,
+        0.07839,
+        0.01387,
+        0.04059,
+        0.12405,
+        -0.00056,
+        0.02402,
+        0.10122,
+        0.04566
+      ],
+      "textures": {
+        "base": "Sight_H_P8V18_02_d",
+        "normal": null,
+        "mix": null
+      },
+      "groups": 3
+    },
+    {
+      "key": "opt_p8v19",
+      "label": "P8v19 \u00b7 Reflex sight",
+      "model": "Sight_H_P8v19",
+      "mesh": "Sight_H_P8v19_mesh",
+      "folder": "Character/Weaponry/AR/AKv19",
+      "material": "Sight_H_P8v19_mat",
+      "vertices": 4694,
+      "triangles": 2975,
+      "bbox": [
+        -0.02218,
+        0.00653,
+        0.0741,
+        0.02185,
+        0.06201,
+        0.14679,
+        -0.00016,
+        0.03427,
+        0.11044,
+        0.05075
+      ],
+      "textures": {
+        "base": "Sight_H_P8v19_mat_tBaseMap1",
+        "normal": "Sight_H_P8v19_mat_tNormalMap1",
+        "mix": "Sight_H_P8v19_mat_tMixMap1"
+      },
+      "groups": 1
+    },
+    {
+      "key": "opt_p8v20",
+      "label": "P8v20 \u00b7 Holographic sight",
+      "model": "Sight_H_P8v20",
+      "mesh": "Mesh_Sight_H_P8v20",
+      "folder": "Character/Weaponry/AR/AKv19",
+      "material": "Sight_H_P8V20_mat_4",
+      "vertices": 6476,
+      "triangles": 2844,
+      "bbox": [
+        -0.0242,
+        0.00681,
+        0.04879,
+        0.02482,
+        0.06645,
+        0.13638,
+        0.00031,
+        0.03663,
+        0.09259,
+        0.08759
+      ],
+      "textures": {
+        "base": "Sight_H_P8V20_02_d",
+        "normal": null,
+        "mix": null
+      },
+      "groups": 2
+    },
+    {
+      "key": "opt_p8v21",
+      "label": "P8v21 \u00b7 Compact red dot",
+      "model": "Sight_H_P8v21",
+      "mesh": "Sight_H_P8v21_mesh",
+      "folder": "Character/Weaponry/AR/AKv19",
+      "material": "Sight_H_P8v21_mat",
+      "vertices": 4671,
+      "triangles": 2255,
+      "bbox": [
+        -0.01386,
+        0.00567,
+        0.06451,
+        0.01854,
+        0.04941,
+        0.12672,
+        0.00234,
+        0.02754,
+        0.09562,
+        0.04133
+      ],
+      "textures": {
+        "base": "Sight_H_P8v21_mat_tBaseMap1",
+        "normal": "Sight_H_P8v21_mat_tNormalMap1",
+        "mix": "Sight_H_P8v21_mat_tMixMap1"
+      },
+      "groups": 1
+    },
+    {
+      "key": "opt_p8v22",
+      "label": "P8v22 \u00b7 Reflex sight",
+      "model": "Sight_H_P8v22",
+      "mesh": "Mesh_Sight_H_P8v22",
+      "folder": "Character/Weaponry/AR/AKv19",
+      "material": "Sight_H_P8V22_mat_6",
+      "vertices": 3918,
+      "triangles": 2859,
+      "bbox": [
+        -0.02585,
+        0.00602,
+        0.03189,
+        0.02634,
+        0.07005,
+        0.16005,
+        0.00024,
+        0.03803,
+        0.09597,
+        0.12816
+      ],
+      "textures": {
+        "base": "Sight_H_P8V22_d",
+        "normal": "Sight_H_P8V22_n",
+        "mix": null
+      },
+      "groups": 3
+    },
+    {
+      "key": "opt_p8v23",
+      "label": "P8v23 \u00b7 Micro red dot",
+      "model": "Sight_H_P8v23",
+      "mesh": "Mesh_Sight_H_P8v23",
+      "folder": "Character/Weaponry/AR/AKv19",
+      "material": "Sight_H_P8V23_mat_7",
+      "vertices": 4600,
+      "triangles": 2044,
+      "bbox": [
+        -0.01499,
+        0.00762,
+        0.06906,
+        0.01411,
+        0.04431,
+        0.1138,
+        -0.00044,
+        0.02597,
+        0.09143,
+        0.04474
+      ],
+      "textures": {
+        "base": "Sight_H_P8V23_02_d",
+        "normal": null,
+        "mix": null
+      },
+      "groups": 3
+    },
+    {
+      "key": "opt_p8v31",
+      "label": "P8v31 \u00b7 Raised red dot",
+      "model": "Sight_H_P8v31",
+      "mesh": "Mesh_Sight_H_P8v31",
+      "folder": "Character/Weaponry/AR/AKv19",
+      "material": "Sight_H_P8V31_mat_0",
+      "vertices": 2126,
+      "triangles": 774,
+      "bbox": [
+        -0.01246,
+        0.13022,
+        -0.01029,
+        0.01246,
+        0.15307,
+        0.03538,
+        0.0,
+        0.14164,
+        0.01254,
+        0.04566
+      ],
+      "textures": {
+        "base": "Sight_H_P8V18_02_d",
+        "normal": "Sight_H_P8V20_02_n",
+        "mix": "Sight_H_P8v32_m"
+      },
+      "groups": 2
+    },
+    {
+      "key": "opt_p8v32",
+      "label": "P8v32 \u00b7 Raised red dot",
+      "model": "Sight_H_P8v32",
+      "mesh": "Mesh_Sight_H_P8v32",
+      "folder": "Character/Weaponry/AR/AKv19",
+      "material": "Sight_H_P8V32_mat_1",
+      "vertices": 3431,
+      "triangles": 1432,
+      "bbox": [
+        -0.01411,
+        0.13018,
+        -0.00915,
+        0.01411,
+        0.15662,
+        0.03533,
+        0.0,
+        0.1434,
+        0.01309,
+        0.04447
+      ],
+      "textures": {
+        "base": "Sight_H_P8V23_02_d",
+        "normal": null,
+        "mix": null
+      },
+      "groups": 2
+    },
+    {
+      "key": "opt_p8v33",
+      "label": "P8v33 \u00b7 Raised reflex",
+      "model": "Sight_H_P8v33",
+      "mesh": "Mesh_Sight_H_P8v33",
+      "folder": "Character/Weaponry/AR/AKv19",
+      "material": "Sight_H_P8V33_mat_2",
+      "vertices": 7132,
+      "triangles": 2922,
+      "bbox": [
+        -0.01512,
+        0.1275,
+        -0.0089,
+        0.01512,
+        0.15813,
+        0.03221,
+        0.0,
+        0.14282,
+        0.01166,
+        0.04111
+      ],
+      "textures": {
+        "base": "Sight_H_P8V33_03_d",
+        "normal": "Sight_H_P8V33_03_n",
+        "mix": "Sight_H_P8v33_m3"
+      },
+      "groups": 1
+    },
+    {
+      "key": "opt_p8v34",
+      "label": "P8v34 \u00b7 2x scope",
+      "model": "Sight_H_P8v34",
+      "mesh": "Mesh_Sight_H_P8v34",
+      "folder": "Character/Weaponry/AR/AKv19",
+      "material": "Sight_H_P8V34_mat_0",
+      "vertices": 2403,
+      "triangles": 2376,
+      "bbox": [
+        -0.0263,
+        0.00792,
+        0.06178,
+        0.02272,
+        0.06842,
+        0.17887,
+        -0.00179,
+        0.03817,
+        0.12032,
+        0.1171
+      ],
+      "textures": {
+        "base": "Sight_H_P8v34_d",
+        "normal": "Sight_H_P8v34_nor",
+        "mix": "Sight_H_P8v34_m"
+      },
+      "groups": 1
+    },
+    {
+      "key": "opt_p8v35",
+      "label": "P8v35 \u00b7 2x scope",
+      "model": "Sight_H_P8v35",
+      "mesh": "Sight_H_P8v35_mesh",
+      "folder": "Character/Weaponry/AR/AKv19",
+      "material": "Sight_H_P8v35_mat",
+      "vertices": 8577,
+      "triangles": 2832,
+      "bbox": [
+        -0.02642,
+        0.00701,
+        0.06084,
+        0.02314,
+        0.06598,
+        0.17854,
+        -0.00164,
+        0.03649,
+        0.11969,
+        0.11769
+      ],
+      "textures": {
+        "base": "Sight_H_P8v35_mat_tBaseMap1",
+        "normal": "Sight_H_P8v35_mat_tNormalMap1",
+        "mix": "Sight_H_P8v35_mat_tMixMap1"
+      },
+      "groups": 1
+    },
+    {
+      "key": "opt_p8v39",
+      "label": "P8v39 \u00b7 Large scope",
+      "model": "Sight_H_P8v39",
+      "mesh": "Mesh_Sight_H_P8v39",
+      "folder": "Character/Weaponry/AR/AKv19",
+      "material": "Sight_H_P8V39_mat_0",
+      "vertices": 2538,
+      "triangles": 2308,
+      "bbox": [
+        -0.02429,
+        0.00793,
+        0.04248,
+        0.02652,
+        0.07093,
+        0.25541,
+        0.00112,
+        0.03943,
+        0.14895,
+        0.21293
+      ],
+      "textures": {
+        "base": "Sight_H_P8V29_03_d",
+        "normal": "Sight_H_P8V29_03_n",
+        "mix": "Sight_H_P8V29_03_m"
+      },
+      "groups": 1
+    },
+    {
+      "key": "opt_p8v40",
+      "label": "P8v40 \u00b7 Long-range scope (shared: Barrettv2)",
+      "model": "Sight_H_P8v40",
+      "mesh": "Mesh_Sight_H_P8v40",
+      "folder": "Character/Weaponry/AR/AKv19",
+      "material": "Sight_H_P8v40_mat_0",
+      "vertices": 3522,
+      "triangles": 2900,
+      "bbox": [
+        -0.03375,
+        0.00615,
+        -0.00944,
+        0.0315,
+        0.08472,
+        0.31412,
+        -0.00113,
+        0.04543,
+        0.15234,
+        0.32356
+      ],
+      "textures": {
+        "base": "Sight_H_P8V30_02_d",
+        "normal": "Sight_H_P8V20_02_n",
+        "mix": null
+      },
+      "groups": 3
+    },
+    {
+      "key": "opt_p8v55",
+      "label": "P8v55 \u00b7 Scope",
+      "model": "Sight_H_P8v55",
+      "mesh": "Mesh_Sight_H_P8v55",
+      "folder": "Character/Weaponry/AR/AKv19",
+      "material": "Sight_H_P8v55_mat",
+      "vertices": 2627,
+      "triangles": 2351,
+      "bbox": [
+        -0.02401,
+        0.00613,
+        0.05223,
+        0.03543,
+        0.06797,
+        0.18944,
+        0.00571,
+        0.03705,
+        0.12083,
+        0.13721
+      ],
+      "textures": {
+        "base": "Sight_H_P8v55_d",
+        "normal": "Sight_H_P8v55_nor",
+        "mix": "Sight_H_P8v55_m"
+      },
+      "groups": 1
+    },
+    {
+      "key": "opt_p8v59",
+      "label": "P8v59 \u00b7 Optic lens (shared: AR01v12 / SVD)",
+      "model": "Sight_H_P8v59",
+      "mesh": "Mesh_Sight_H_P8v59",
+      "folder": "Character/Weaponry/AR/AKv19",
+      "material": "Sight_H_P8v59_mat",
+      "vertices": 794,
+      "triangles": 327,
+      "bbox": [
+        -0.01347,
+        -0.0061,
+        -0.02099,
+        0.01347,
+        0.00847,
+        0.02099,
+        0.0,
+        0.00119,
+        -0.0,
+        0.04199
+      ],
+      "textures": {
+        "base": "Sight_H_P8v59_d",
+        "normal": "Sight_H_P8v59_nor",
+        "mix": "SVDv10_H_P8v59_m"
+      },
+      "groups": 1
+    },
+    {
+      "key": "opt_p8v65",
+      "label": "P8v65 \u00b7 Offset scope",
+      "model": "Sight_H_P8v65",
+      "mesh": "Mesh_Sight_H_P8v65",
+      "folder": "Character/Weaponry/AR/AKv19",
+      "material": "Sight_H_P8v65_mat",
+      "vertices": 2275,
+      "triangles": 2281,
+      "bbox": [
+        -0.04736,
+        0.0066,
+        0.12267,
+        0.02817,
+        0.08136,
+        0.25521,
+        -0.0096,
+        0.04398,
+        0.18894,
+        0.13254
+      ],
+      "textures": {
+        "base": "Sight_H_P8v65_d",
+        "normal": "Sight_H_P8v65_nor",
+        "mix": "Sight_H_P8v65_m"
+      },
+      "groups": 1
+    }
+  ],
+  "hands": {
+    "model": "char_male_10037mv24_hand",
+    "folder": "Character/Characters/Fps_arm/10051mv1_h",
+    "mesh": "Mesh_char_male_10037mv24_hand",
+    "skin": "Skin_char_male_10037mv24_hand",
+    "material": "char_male_10037mv24_hand_mat",
+    "vertices": 5262,
+    "triangles": 5358,
+    "bbox": [
+      -0.52085,
+      1.00306,
+      -0.20591,
+      0.52085,
+      1.48193,
+      0.39518,
+      0.0,
+      1.24249,
+      0.09463,
+      1.04169
+    ],
+    "formats": [
+      "P3F_N4B_T2F",
+      "T4H_B4H",
+      "W4B_I4B",
+      "None"
+    ],
+    "textures": {
+      "base": "char_male_10037mv24_hand_d",
+      "normal": "char_male_10037mv24_hand_n",
+      "mix": null
+    },
+    "bones": 38,
+    "skeleton": "Char/Animation_test_JP/base.skeleton",
+    "animations": [
+      {
+        "name": "AK47_1_idle_pose",
+        "fps": 60,
+        "frames": 2,
+        "duration": 0.017,
+        "bones": 72
+      },
+      {
+        "name": "AK47_1_fire",
+        "fps": 60,
+        "frames": 36,
+        "duration": 0.584,
+        "bones": 70
+      },
+      {
+        "name": "AK47_1_fire_last",
+        "fps": 120,
+        "frames": 16,
+        "duration": 0.126,
+        "bones": 72
+      },
+      {
+        "name": "AK47_1_raise",
+        "fps": 60,
+        "frames": 44,
+        "duration": 0.717,
+        "bones": 72
+      },
+      {
+        "name": "AK47_1_raise_new",
+        "fps": 60,
+        "frames": 81,
+        "duration": 1.334,
+        "bones": 59
+      },
+      {
+        "name": "AK47_1_reload",
+        "fps": 60,
+        "frames": 226,
+        "duration": 3.751,
+        "bones": 74
+      },
+      {
+        "name": "AK47_1_reload_empty",
+        "fps": 60,
+        "frames": 279,
+        "duration": 4.634,
+        "bones": 74
+      },
+      {
+        "name": "AK47_1_inspect",
+        "fps": 60,
+        "frames": 386,
+        "duration": 6.417,
+        "bones": 72
+      },
+      {
+        "name": "AK47_1_drop",
+        "fps": 60,
+        "frames": 56,
+        "duration": 0.917,
+        "bones": 72
+      },
+      {
+        "name": "AK47_1_jog_pose",
+        "fps": 60,
+        "frames": 2,
+        "duration": 0.017,
+        "bones": 70
+      },
+      {
+        "name": "AK47_1_sprint_pose",
+        "fps": 60,
+        "frames": 2,
+        "duration": 0.017,
+        "bones": 70
+      }
+    ]
+  },
+  "notes": [
+    "Base AK-47 parts extracted from AR01v13 plus shared Effect/Effect_com/ytwf receiver.",
+    "All 20 AK-47 optics/scopes retrieved from official patch CDN; painted material submeshes only.",
+    "Emissive reticle/glass overlay submeshes are intentionally omitted.",
+    "Missing optic mix textures fall back to the viewer dark material color [78, 82, 92].",
+    "First-person hands extracted from Fps_arm/10051mv1_h (char_male_10037mv24_hand) with the full 116-node JP viewmodel skeleton and 38-bone skin weights.",
+    "AK47 viewmodel hand animations decoded from embedded ACL 1.1 clips (exact 60/120 Hz keyframes) via pure-Python decoder.",
+    "OBJ + lossless PNG assets are in assets/meshes and assets/textures; textures.js embeds JPEG previews for offline viewing."
+  ]
+}

@@ -1,0 +1,4 @@
+newmtl Sight_H_P8v21_mesh_0
+Kd 1 1 1
+map_Kd ../textures/Sight_H_P8v21_mat_tBaseMap1.png
+map_Bump ../textures/Sight_H_P8v21_mat_tNormalMap1.png

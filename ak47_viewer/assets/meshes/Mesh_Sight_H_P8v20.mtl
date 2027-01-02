@@ -1,0 +1,7 @@
+newmtl Mesh_Sight_H_P8v20_0
+Kd 1 1 1
+map_Kd ../textures/Sight_H_P8V20_02_d.png
+newmtl Mesh_Sight_H_P8v20_1
+Kd 1 1 1
+map_Kd ../textures/Sight_H_P8V20_03_d.png
+map_Bump ../textures/Sight_H_P8V20_03_n.png

@@ -1,0 +1,4 @@
+newmtl char_male_10037mv24_hand_mat
+Kd 1 1 1
+map_Kd ../textures/char_male_10037mv24_hand_d.png
+map_Bump ../textures/char_male_10037mv24_hand_n.png

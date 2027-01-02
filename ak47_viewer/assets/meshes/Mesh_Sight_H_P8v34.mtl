@@ -1,0 +1,4 @@
+newmtl Mesh_Sight_H_P8v34_0
+Kd 1 1 1
+map_Kd ../textures/Sight_H_P8v34_d.png
+map_Bump ../textures/Sight_H_P8v34_nor.png

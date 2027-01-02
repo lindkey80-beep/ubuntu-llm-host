@@ -1,0 +1,4 @@
+newmtl AKv1_H_P6v1_mat
+Kd 1 1 1
+map_Kd ../textures/AKv1_H_P6v1_d.png
+map_Bump ../textures/AKv1_H_P6v1_n.png
