@@ -733,6 +733,7 @@ void main() { outColor = vec4(0.95, 0.72, 0.44, 0.55); }`;
     animTime: 0, animPlaying: true, animLoop: true,
     dragging: false, lastX: 0, lastY: 0
   };
+  initHands();
   function getPanelInset() {
     const panel = document.getElementById('panel');
     const r = panel.getBoundingClientRect();
@@ -1090,7 +1091,6 @@ void main() { outColor = vec4(0.95, 0.72, 0.44, 0.55); }`;
   async function boot() {
     buildUI();
     initFallbackTextures();
-    initHands();
     resetView();
     const names = Object.keys(TEXSRC);
     const loadEl = document.getElementById('loadingText');
