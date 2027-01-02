@@ -126,7 +126,7 @@ def decode_mesh(b: bytes, flatten_submeshes: bool = False) -> dict:
             nx[i] = 0.0
             ny[i] = 1.0
             nz[i] = 0.0
-    return {
+    out = {
         "vc": vc,
         "tris": len(idx) // 3,
         "subs": subs,
@@ -142,3 +142,22 @@ def decode_mesh(b: bytes, flatten_submeshes: bool = False) -> dict:
         "v": vv,
         "idx": idx,
     }
+    # Optional per-vertex skin stream (W4B_I4B): byte weights + byte bone indices.
+    stream_off = vstart_data + vc * stride
+    for fmt_index in range(1, 4):
+        tokens = fmts[fmt_index].split("_")
+        stream_stride = sum(TOK_SIZES.get(t, 0) for t in tokens if t != "None")
+        if "W4B" in tokens and "I4B" in tokens:
+            if stream_off + vc * stream_stride > len(b):
+                raise ValueError("mesh skin stream out of range")
+            weights = []
+            bones = []
+            for i in range(vc):
+                base = stream_off + i * stream_stride
+                weights.extend(b[base : base + 4])
+                bones.extend(b[base + 4 : base + 8])
+            out["skin_weights"] = weights
+            out["skin_bones"] = bones
+            break
+        stream_off += vc * stream_stride
+    return out

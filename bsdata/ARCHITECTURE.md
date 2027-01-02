@@ -11,7 +11,9 @@ XAPK (base_mpk.apk)
   -> AssetFetcher (base MPK first, patch CDN fallback)
   -> Mesh decoder (.MESSIAH v8) + Material parser + ASTC Texture2D decoder
   -> base parts (16) + optics/scopes (20, painted submeshes) + optic_none
-  -> assets/ PNG + OBJ/MTL, data/parts.js, data/textures.js, manifest.json
+  -> first-person hands: SkinSkeleton + skinned mesh (W4B_I4B), JP base.skeleton,
+     AK47 viewmodel .anim clips decoded with pure-Python ACL 1.1 decoder
+  -> assets/ PNG + OBJ/MTL, data/parts.js, data/textures.js, data/hands.js, manifest.json
   -> embedded frontend (index.html, style.css, viewer.js, README.md)
   -> optional zip packaging + public Quick Tunnel serving
 ```
@@ -27,7 +29,9 @@ XAPK (base_mpk.apk)
 | `bsdata/bslib/payload.py` | Payload decompression: stored, `ZZZ4` LZ4, `CCCC+ZZZ4`, masked zlib. |
 | `bsdata/bslib/repository.py` | Messiah `.repository` index parser (types, folders, entries, related hashes). |
 | `bsdata/bslib/patch.py` | Official patch metadata, verified patchlist download/cache, patch CDN resolver. |
-| `bsdata/bslib/mesh.py` | `.MESSIAH` v8 mesh decoder (vertices, UVs, submeshes, normals, bbox). |
+| `bsdata/bslib/mesh.py` | `.MESSIAH` v8 mesh decoder (vertices, UVs, submeshes, normals, bbox, W4B/I4B skin stream). |
+| `bsdata/bslib/acl.py` | Pure-Python ACL 1.1 compressed clip decoder (keyframes, variable tracks, quats). |
+| `bsdata/bslib/motion.py` | `.skeleton` tree, `.anim` wrapper + embedded ACL clip, `.MESSIAH` SkinSkeleton parser. |
 | `bsdata/bslib/material.py` | Optic material parser and base material texture-property resolver. |
 | `bsdata/bslib/texture.py` | Texture2D mip/ASTC decode and offline JPEG data-URL embedding. |
 | `bsdata/bslib/extract.py` | Builds base/optic geometry groups, PNGs, OBJ/MTL, viewer JS data, manifest. |
@@ -43,3 +47,4 @@ XAPK (base_mpk.apk)
 - Base-part fetch checks base MPK first, then patch CDN. Optic fetch probes MPK path suffixes (`", ".4", ".1"...`) then patch CDN.
 - Patch assets are MD5 + size verified and cached under `<work>/patch_cache/<section>/<key>`.
 - Viewer embeds geometry in `data/parts.js` and resized JPEG texture data URLs in `data/textures.js`, so `index.html` works offline/from `file://`.
+- First-person hands are extracted from `Fps_arm/10051mv1_h`; JP skeleton animation tracks map by bone name. The viewer performs CPU linear-blend skinning from exported inverse-bind matrices and interpolates ACL keyframes (slerp for rotations).

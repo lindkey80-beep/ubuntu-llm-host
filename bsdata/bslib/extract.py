@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import array
 import base64
 import io
 import json
 import os
 import shutil
+import sys
 from pathlib import Path
 
 from . import config
@@ -16,6 +18,7 @@ from .material import (
     resolve_texture_prop,
 )
 from .mesh import decode_mesh
+from .motion import parse_anim, parse_skeleton, parse_skin_skeleton
 from .mpk import hash_to_path
 from .texture import (
     decode_texture_entry,
@@ -225,6 +228,186 @@ def _write_optic_obj_mtl(mesh_dir, mesh_name, model_name, label, mesh, groups):
                 f.write(
                     "map_Bump ../textures/%s.png\n" % textures["normal"]
                 )
+
+
+def _float32_b64(values):
+    arr = array.array("f", values)
+    if sys.byteorder == "big":
+        arr.byteswap()
+    return base64.b64encode(arr.tobytes()).decode("ascii")
+
+
+def _extract_hands(index, repo, fetcher, textures, mesh_dir, log=print):
+    """Extract the first-person hand mesh, rig, and AK47 viewmodel clips."""
+    model_name = config.HANDS_MODEL_NAME
+    folder = config.HANDS_FOLDER
+    model = index.find_model(folder, model_name)
+    if not model:
+        log("HANDS: model missing", model_name)
+        return None
+    rels = [repo.by_hash[h] for h in model["related"] if h in repo.by_hash]
+    mesh_e = next((e for e in rels if e["type"] == "Mesh"), None)
+    skin_e = next((e for e in rels if e["type"] == "SkinSkeleton"), None)
+    mat_e = next((e for e in rels if e["type"] == "Material"), None)
+    if not mesh_e or not skin_e:
+        log("HANDS: mesh or skin missing")
+        return None
+    mesh_bytes = fetcher.fetch(mesh_e["hash_bytes"], "base")
+    skin_bytes = fetcher.fetch(skin_e["hash_bytes"], "base")
+    if not mesh_bytes or not skin_bytes:
+        log("HANDS: mesh/skin bytes missing")
+        return None
+    mesh = decode_mesh(mesh_bytes, flatten_submeshes=True)
+    if "skin_weights" not in mesh:
+        log("HANDS: mesh has no W4B_I4B skin stream")
+        return None
+    skin = parse_skin_skeleton(skin_bytes)
+    d_tex, n_tex, m_tex, material_label = base_material_textures(
+        repo, model, mat_e["name"] if mat_e else "",
+        lambda h: fetcher.fetch(h, "base"),
+    )
+    for texture_name in (d_tex, n_tex):
+        if not texture_name:
+            continue
+        entry = index.find_texture(texture_name)
+        if entry:
+            image = textures.get_image(texture_name, entry, "base")
+            if image is not None:
+                textures.save_png(texture_name, image)
+                textures.embed_base(texture_name, image)
+    if len(mesh["idx"]) > 65535:
+        log("HANDS: index overflow")
+
+    # Export rest-pose OBJ/MTL as well.
+    hand_obj = "hand_" + model_name
+    obj_path = mesh_dir / (hand_obj + ".obj")
+    with open(obj_path, "w") as f:
+        f.write("# %s  model=%s  folder=%s\n" % (hand_obj, model_name, folder))
+        f.write("mtllib %s.mtl\no %s\n" % (hand_obj, hand_obj))
+        for i in range(mesh["vc"]):
+            f.write("v %.6f %.6f %.6f\n" % (mesh["px"][i], mesh["py"][i], mesh["pz"][i]))
+        for i in range(mesh["vc"]):
+            f.write("vt %.6f %.6f\n" % (mesh["u"][i], 1.0 - mesh["v"][i]))
+        for i in range(mesh["vc"]):
+            f.write("vn %.6f %.6f %.6f\n" % (mesh["nx"][i], mesh["ny"][i], mesh["nz"][i]))
+        f.write("usemtl %s\ns 1\n" % material_label)
+        ix = mesh["idx"]
+        for t in range(0, len(ix) - 2, 3):
+            a, c, d = ix[t] + 1, ix[t + 1] + 1, ix[t + 2] + 1
+            f.write("f %d/%d/%d %d/%d/%d %d/%d/%d\n" % (a, a, a, c, c, c, d, d, d))
+    with open(mesh_dir / (hand_obj + ".mtl"), "w") as f:
+        f.write("newmtl %s\nKd 1 1 1\n" % material_label)
+        if d_tex:
+            f.write("map_Kd ../textures/%s.png\n" % d_tex)
+        if n_tex:
+            f.write("map_Bump ../textures/%s.png\n" % n_tex)
+
+    # Skeleton + AK47 viewmodel animations (official patch common paths).
+    skeleton_data = None
+    if fetcher.patch_client is not None:
+        skeleton_data, _, _ = fetcher.patch_client.fetch_path(
+            config.HANDS_SKELETON_PATH
+        )
+    if not skeleton_data:
+        log("HANDS: skeleton missing:", config.HANDS_SKELETON_PATH)
+        return None
+    skel = parse_skeleton(skeleton_data)
+    nodes = skel["nodes"]
+    index_by_name = skel["index"]
+    anims = {}
+    for clip_name, logical in config.HANDS_ANIMATIONS:
+        raw = None
+        if fetcher.patch_client is not None:
+            raw, _, _ = fetcher.patch_client.fetch_path(logical)
+        if not raw:
+            log("  hand anim missing:", clip_name)
+            continue
+        parsed = parse_anim(raw)
+        clip = parsed["clip"]
+        tracks = []
+        kept = []
+        for tr in parsed["tracks"]:
+            ni = index_by_name.get(tr["name"])
+            if ni is not None:
+                kept.append((tr["name"], ni))
+                tracks.append(ni)
+        values = []
+        for s in range(clip.num_samples):
+            pose = clip.sample(s)
+            pose_by_name = {}
+            # clip bone order follows track table order
+            for bi, tr in enumerate(parsed["tracks"]):
+                if bi >= len(pose):
+                    break
+                pose_by_name[tr["name"]] = pose[bi]
+            for name, _ni in kept:
+                p = pose_by_name.get(name)
+                if p is None:
+                    values.extend((0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0))
+                else:
+                    rx, ry, rz, rw = p["rot"]
+                    tx, ty, tz = p["trans"][:3]
+                    values.extend((rx, ry, rz, rw, tx, ty, tz))
+        anims[clip_name] = {
+            "label": clip_name.replace("AK47_1_", "").replace("_", " "),
+            "fps": clip.sample_rate,
+            "frames": clip.num_samples,
+            "duration": parsed["duration_ms"] / 1000.0,
+            "tracks": tracks,
+            "data": _float32_b64(values),
+        }
+        log(
+            "  hand anim %-20s bones=%d frames=%d fps=%d"
+            % (clip_name, len(tracks), clip.num_samples, clip.sample_rate)
+        )
+
+    vbo = []
+    for i in range(mesh["vc"]):
+        vbo.extend(
+            (
+                round(mesh["px"][i], 5),
+                round(mesh["py"][i], 5),
+                round(mesh["pz"][i], 5),
+                round(mesh["nx"][i], 3),
+                round(mesh["ny"][i], 3),
+                round(mesh["nz"][i], 3),
+                round(mesh["u"][i], 4),
+                round(mesh["v"][i], 4),
+            )
+        )
+    hands = {
+        "model": model_name,
+        "folder": folder,
+        "mesh": mesh_e["name"],
+        "skin": skin_e["name"],
+        "material": material_label,
+        "tris": mesh["tris"],
+        "verts": mesh["vc"],
+        "bbox": mesh["bbox"],
+        "formats": mesh["fmts"],
+        "textures": {"base": d_tex, "normal": n_tex, "mix": m_tex},
+        "bones": skin["bones"],
+        "skeleton": {
+            "names": [n["name"] for n in nodes],
+            "parents": [n["parent"] for n in nodes],
+            "rest": [round(x, 6) for n in nodes for x in n["transform"]],
+            "sockets": [
+                n["name"] for n in nodes
+                if n["kind"] == "socket" or n["name"].startswith(("HP_", "tag_"))
+            ],
+        },
+        "vbo": vbo,
+        "idx": list(mesh["idx"]),
+        "skin_weights": mesh["skin_weights"],
+        "skin_bones": mesh["skin_bones"],
+        "animations": anims,
+        "default_animation": "AK47_1_idle_pose" if "AK47_1_idle_pose" in anims else next(iter(anims), ""),
+    }
+    log(
+        "HANDS %s vc=%d tris=%d bones=%d anims=%d tex=%s/%s"
+        % (model_name, mesh["vc"], mesh["tris"], len(skin["bones"]), len(anims), d_tex, n_tex)
+    )
+    return hands
 
 
 def extract_bundle(repo, base_store, patch_client, out_dir, patch_version,
@@ -588,6 +771,12 @@ def extract_bundle(repo, base_store, patch_client, out_dir, patch_version,
     ]
     config_obj = {"slots": config_slots}
 
+    hands = _extract_hands(index, repo, fetcher, textures, mesh_dir, log=log)
+    with open(data_dir / "hands.js", "w") as f:
+        f.write("window.AK_HANDS = ")
+        json.dump(hands, f, separators=(",", ":"))
+        f.write(";\n")
+
     with open(data_dir / "textures.js", "w") as f:
         f.write("window.AK_TEXTURES = ")
         json.dump(textures.tex_urls, f, separators=(",", ":"))
@@ -621,6 +810,34 @@ def extract_bundle(repo, base_store, patch_client, out_dir, patch_version,
         "patch_sections": patch_sections,
         "texture_count": len(textures.tex_urls),
         "optics": manifest_optics,
+        "hands": (
+            {
+                "model": hands["model"],
+                "folder": hands["folder"],
+                "mesh": hands["mesh"],
+                "skin": hands["skin"],
+                "material": hands["material"],
+                "vertices": hands["verts"],
+                "triangles": hands["tris"],
+                "bbox": hands["bbox"],
+                "formats": hands["formats"],
+                "textures": hands["textures"],
+                "bones": len(hands["bones"]),
+                "skeleton": config.HANDS_SKELETON_PATH,
+                "animations": [
+                    {
+                        "name": name,
+                        "fps": a["fps"],
+                        "frames": a["frames"],
+                        "duration": a["duration"],
+                        "bones": len(a["tracks"]),
+                    }
+                    for name, a in hands["animations"].items()
+                ],
+            }
+            if hands
+            else None
+        ),
         "notes": list(config.MANIFEST_NOTES),
     }
     with open(out / "manifest.json", "w") as f:
@@ -635,5 +852,7 @@ def extract_bundle(repo, base_store, patch_client, out_dir, patch_version,
         "textures": len(textures.tex_urls),
         "obj_files": len(list(mesh_dir.glob("*.obj"))),
         "mtl_files": len(list(mesh_dir.glob("*.mtl"))),
+        "hand_anims": len(hands["animations"]) if hands else 0,
+        "hand_bones": len(hands["bones"]) if hands else 0,
         "patch_version": patch_version,
     }

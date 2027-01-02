@@ -36,7 +36,12 @@ VIEWER_HTML = r"""<!doctype html>
     <div><b id="statTex">0</b><span>textures</span></div>
   </div>
 
-  <div class="controls">
+  <div class="modebar">
+    <button id="modeWeapon" class="active">Weapon</button>
+    <button id="modeHands">Hands + Animation</button>
+  </div>
+
+  <div class="controls" id="weaponControls">
     <div class="toggles">
       <label class="switch"><input type="checkbox" id="autoRotate"><span class="track"></span>Auto-rotate</label>
       <label class="switch"><input type="checkbox" id="normalToggle" checked><span class="track"></span>Normal map</label>
@@ -48,7 +53,20 @@ VIEWER_HTML = r"""<!doctype html>
     </div>
   </div>
 
-  <div class="slot-head">
+  <div class="controls" id="handControls" style="display:none">
+    <div class="slider">
+      <div class="slider-label"><span>Animation</span><output id="animTime">0.00s</output></div>
+      <select id="handClip" style="width:100%;margin-bottom:8px"></select>
+      <input type="range" id="animSeek" min="0" max="1000" value="0">
+    </div>
+    <div class="toggles">
+      <label class="switch"><input type="checkbox" id="animPlay" checked><span class="track"></span>Play</label>
+      <label class="switch"><input type="checkbox" id="animLoop" checked><span class="track"></span>Loop</label>
+      <label class="switch"><input type="checkbox" id="handRotate"><span class="track"></span>Auto-orbit</label>
+    </div>
+  </div>
+
+  <div class="slot-head" id="slotHead">
     <span>Attachments &amp; Parts</span>
     <button id="resetView" title="Reset camera">Reset view</button>
   </div>
@@ -61,6 +79,7 @@ VIEWER_HTML = r"""<!doctype html>
 </aside>
 
 <script src="data/parts.js"></script>
+<script src="data/hands.js"></script>
 <script src="data/textures.js"></script>
 <script src="viewer.js"></script>
 </body>
@@ -122,6 +141,13 @@ body {
 .brand h1 { margin: 0; font-size: 26px; letter-spacing: -0.02em; font-weight: 800; }
 .brand h1 span { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0.01em; margin-left: 4px; }
 .brand .sub { margin: 8px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--muted); }
+.modebar { display: flex; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.modebar button {
+  flex: 1; padding: 8px 10px; border-radius: 9px; cursor: pointer; font-weight: 700;
+  font-size: 12px; color: #cfd6e0; background: rgba(255,255,255,0.05);
+  border: 1px solid var(--line);
+}
+.modebar button.active { color: #16110a; background: var(--accent); border-color: var(--accent); }
 
 .stats {
   display: grid; grid-template-columns: repeat(3, 1fr);
@@ -255,6 +281,7 @@ VIEWER_JS = r"""/* Blood Strike AK-47 (gun_id 40) — standalone WebGL2 asset vi
 
   const CFG = window.AK_CONFIG;
   const PARTS = window.AK_PARTS;
+  const HANDS = window.AK_HANDS || null;
   const TEXSRC = window.AK_TEXTURES || {};
   if (!CFG || !PARTS) { document.getElementById('loadingText').textContent = 'Missing data files'; return; }
 
@@ -290,6 +317,37 @@ VIEWER_JS = r"""/* Blood Strike AK-47 (gun_id 40) — standalone WebGL2 asset vi
       -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
       1
     ]);
+  }
+
+  // row-vector 3x4 matrix helpers (same convention as game skeleton/skin data)
+  function mCompose(a, b) {
+    const o = new Float32Array(12);
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) {
+        o[i * 3 + j] = a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j];
+      }
+      o[9 + i] = a[9] * b[i] + a[10] * b[3 + i] + a[11] * b[6 + i] + b[9 + i];
+    }
+    return o;
+  }
+  function qToMat(q, tx, ty, tz, out, o) {
+    const x = q[0], y = q[1], z = q[2], w = q[3];
+    out[o] = 1 - 2 * (y * y + z * z);
+    out[o + 1] = 2 * (x * y + z * w);
+    out[o + 2] = 2 * (x * z - y * w);
+    out[o + 3] = 2 * (x * y - z * w);
+    out[o + 4] = 1 - 2 * (x * x + z * z);
+    out[o + 5] = 2 * (y * z + x * w);
+    out[o + 6] = 2 * (x * z + y * w);
+    out[o + 7] = 2 * (y * z - x * w);
+    out[o + 8] = 1 - 2 * (x * x + y * y);
+    out[o + 9] = tx; out[o + 10] = ty; out[o + 11] = tz;
+  }
+  function b64ToF32(s) {
+    const bin = atob(s);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Float32Array(bytes.buffer);
   }
 
   // ------------------------------------------------------------------ shaders
@@ -504,12 +562,175 @@ void main() { outColor = vec4(0.95, 0.72, 0.44, 0.55); }`;
     return rec;
   }
 
+  // ------------------------------------------------------------------ hands rig
+  let HAND = null;
+  function initHands() {
+    if (!HANDS || !HANDS.vbo || !HANDS.vbo.length) return;
+    const nodeCount = HANDS.skeleton.names.length;
+    const rest = new Float32Array(HANDS.skeleton.rest);
+    const parents = HANDS.skeleton.parents;
+    const boneNames = HANDS.bones.map(b => b.name);
+    const nameToNode = {};
+    HANDS.skeleton.names.forEach((n, i) => { nameToNode[n] = i; });
+    const bones = HANDS.bones.map(b => ({
+      node: nameToNode[b.name] >= 0 ? nameToNode[b.name] : 0,
+      invBind: new Float32Array(b.inverse_bind)
+    }));
+    const anims = {};
+    for (const [name, a] of Object.entries(HANDS.animations || {})) {
+      anims[name] = {
+        label: a.label, fps: a.fps, frames: a.frames, duration: a.duration,
+        tracks: a.tracks, data: b64ToF32(a.data)
+      };
+    }
+    // CPU-skinned dynamic VBO + index buffer
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const vb = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(HANDS.vbo.length), gl.DYNAMIC_DRAW);
+    const stride = 8 * 4;
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 12);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, stride, 24);
+    const ib = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(HANDS.idx), gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    HAND = {
+      rest, parents, nodeCount, bones, anims,
+      vc: HANDS.verts,
+      restVbo: new Float32Array(HANDS.vbo),
+      vbo: vb, vao, ib, idxCount: HANDS.idx.length,
+      skinWeights: new Uint8Array(HANDS.skin_weights),
+      skinBones: new Uint8Array(HANDS.skin_bones),
+      textures: HANDS.textures || {},
+      dyn: new Float32Array(HANDS.vbo.length),
+      local: new Float32Array(nodeCount * 12),
+      world: new Float32Array(nodeCount * 12),
+      skinMats: [],
+      center: [0.4, 0.8, -0.2], radius: 0.6
+    };
+  }
+  function sampleHandPose(clipName, time) {
+    const clip = HAND.anims[clipName];
+    HAND.local.set(HAND.rest);
+    if (!clip || !clip.frames) return;
+    let ft = Math.max(0, time * clip.fps);
+    let f0, f1, frac;
+    if (clip.frames <= 1) { f0 = f1 = 0; frac = 0; }
+    else {
+      const maxF = clip.frames - 1;
+      if (ft >= maxF) { f0 = f1 = maxF; frac = 0; }
+      else { f0 = Math.floor(ft); f1 = f0 + 1; frac = ft - f0; }
+    }
+    const nT = clip.tracks.length, d = clip.data;
+    for (let t = 0; t < nT; t++) {
+      const node = clip.tracks[t];
+      if (node < 0) continue;
+      const o0 = (f0 * nT + t) * 7, o1 = (f1 * nT + t) * 7;
+      let x0 = d[o0], y0 = d[o0 + 1], z0 = d[o0 + 2], w0 = d[o0 + 3];
+      let x1 = d[o1], y1 = d[o1 + 1], z1 = d[o1 + 2], w1 = d[o1 + 3];
+      let dot = x0 * x1 + y0 * y1 + z0 * z1 + w0 * w1;
+      if (dot < 0) { x1 = -x1; y1 = -y1; z1 = -z1; w1 = -w1; dot = -dot; }
+      let qx, qy, qz, qw;
+      if (dot > 0.9995 || frac === 0) {
+        qx = x0 + (x1 - x0) * frac; qy = y0 + (y1 - y0) * frac;
+        qz = z0 + (z1 - z0) * frac; qw = w0 + (w1 - w0) * frac;
+      } else {
+        const th = Math.acos(Math.min(1, dot)), s = Math.sin(th);
+        const a = Math.sin((1 - frac) * th) / s, b = Math.sin(frac * th) / s;
+        qx = x0 * a + x1 * b; qy = y0 * a + y1 * b;
+        qz = z0 * a + z1 * b; qw = w0 * a + w1 * b;
+      }
+      const ql = Math.hypot(qx, qy, qz, qw) || 1;
+      qToMat([qx / ql, qy / ql, qz / ql, qw / ql],
+        d[o0 + 4] + (d[o1 + 4] - d[o0 + 4]) * frac,
+        d[o0 + 5] + (d[o1 + 5] - d[o0 + 5]) * frac,
+        d[o0 + 6] + (d[o1 + 6] - d[o0 + 6]) * frac,
+        HAND.local, node * 12);
+    }
+  }
+  function skinHand() {
+    const n = HAND.nodeCount, L = HAND.local, W = HAND.world;
+    for (let i = 0; i < n; i++) {
+      const o = i * 12, p = HAND.parents[i];
+      if (p < 0) { for (let k = 0; k < 12; k++) W[o + k] = L[o + k]; }
+      else {
+        const po = p * 12;
+        for (let r = 0; r < 3; r++) {
+          const a0 = L[o + r * 3], a1 = L[o + r * 3 + 1], a2 = L[o + r * 3 + 2];
+          W[o + r * 3] = a0 * W[po] + a1 * W[po + 3] + a2 * W[po + 6];
+          W[o + r * 3 + 1] = a0 * W[po + 1] + a1 * W[po + 4] + a2 * W[po + 7];
+          W[o + r * 3 + 2] = a0 * W[po + 2] + a1 * W[po + 5] + a2 * W[po + 8];
+        }
+        const t0 = L[o + 9], t1 = L[o + 10], t2 = L[o + 11];
+        W[o + 9] = t0 * W[po] + t1 * W[po + 3] + t2 * W[po + 6] + W[po + 9];
+        W[o + 10] = t0 * W[po + 1] + t1 * W[po + 4] + t2 * W[po + 7] + W[po + 10];
+        W[o + 11] = t0 * W[po + 2] + t1 * W[po + 5] + t2 * W[po + 8] + W[po + 11];
+      }
+    }
+    const mats = HAND.skinMats;
+    for (let b = 0; b < HAND.bones.length; b++) {
+      mats[b] = mCompose(HAND.bones[b].invBind, W.subarray(HAND.bones[b].node * 12, HAND.bones[b].node * 12 + 12));
+    }
+    const vc = HAND.vc, rest = HAND.restVbo, out = HAND.dyn;
+    const sw = HAND.skinWeights, sb = HAND.skinBones;
+    let minX = 1e9, minY = 1e9, minZ = 1e9, maxX = -1e9, maxY = -1e9, maxZ = -1e9;
+    for (let i = 0; i < vc; i++) {
+      const px = rest[i * 8], py = rest[i * 8 + 1], pz = rest[i * 8 + 2];
+      let ox = 0, oy = 0, oz = 0;
+      let nx = rest[i * 8 + 3], ny = rest[i * 8 + 4], nz = rest[i * 8 + 5];
+      let tnx = 0, tny = 0, tnz = 0;
+      for (let k = 0; k < 4; k++) {
+        const w = sw[i * 4 + k];
+        if (!w) continue;
+        const wf = w / 255;
+        const M = mats[sb[i * 4 + k]];
+        ox += wf * (px * M[0] + py * M[3] + pz * M[6] + M[9]);
+        oy += wf * (px * M[1] + py * M[4] + pz * M[7] + M[10]);
+        oz += wf * (px * M[2] + py * M[5] + pz * M[8] + M[11]);
+        tnx += wf * (nx * M[0] + ny * M[3] + nz * M[6]);
+        tny += wf * (nx * M[1] + ny * M[4] + nz * M[7]);
+        tnz += wf * (nx * M[2] + ny * M[5] + nz * M[8]);
+      }
+      const nl = Math.hypot(tnx, tny, tnz) || 1;
+      const o = i * 8;
+      out[o] = ox; out[o + 1] = oy; out[o + 2] = oz;
+      out[o + 3] = tnx / nl; out[o + 4] = tny / nl; out[o + 5] = tnz / nl;
+      out[o + 6] = rest[o + 6]; out[o + 7] = rest[o + 7];
+      if (ox < minX) minX = ox; if (ox > maxX) maxX = ox;
+      if (oy < minY) minY = oy; if (oy > maxY) maxY = oy;
+      if (oz < minZ) minZ = oz; if (oz > maxZ) maxZ = oz;
+    }
+    HAND.center = [(minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2];
+    HAND.radius = Math.max(maxX - minX, maxY - minY, maxZ - minZ) * 0.5 || 0.4;
+    gl.bindBuffer(gl.ARRAY_BUFFER, HAND.vbo);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, out);
+  }
+  function handClipDuration() {
+    if (!HAND) return 0;
+    const c = HAND.anims[state.animName];
+    return c ? c.duration : 0;
+  }
+  function selectHandAnim(name) {
+    state.animName = name;
+    state.animTime = 0;
+    const sel = document.getElementById('handClip');
+    if (sel) sel.value = name;
+    window.AK_VIEWER && window.AK_VIEWER.state && (window.AK_VIEWER.state.animName = name);
+  }
+
   // ------------------------------------------------------------------ state / UI
   const state = {
+    mode: 'weapon',
     selected: {}, enabled: {},
     autoRotate: false, normalMap: true, wireframe: false, explode: 0,
     yaw: -1.35, pitch: 0.18, dist: 1.45,
     target: [0, -0.065, 0.19],
+    handYaw: 0.45, handPitch: 0.1, handZoom: 1, handRotate: false,
+    animName: HANDS && HANDS.default_animation ? HANDS.default_animation : '',
+    animTime: 0, animPlaying: true, animLoop: true,
     dragging: false, lastX: 0, lastY: 0
   };
   function getPanelInset() {
@@ -558,6 +779,14 @@ void main() { outColor = vec4(0.95, 0.72, 0.44, 0.55); }`;
   function fmtNum(n) { return n.toLocaleString('en-US'); }
 
   function updateStats() {
+    if (state.mode === 'hands' && HANDS) {
+      document.getElementById('statParts').textContent = '1';
+      document.getElementById('statTris').textContent = fmtNum(HANDS.tris);
+      document.getElementById('statTex').textContent = Object.keys(GLTEX).length;
+      const a = state.animName.replace('AK47_1_', '');
+      document.getElementById('activeInfo').textContent = 'FPS hands · ' + a;
+      return;
+    }
     let parts = 0, tris = 0;
     for (const slot of CFG.slots) {
       if (!state.enabled[slot.id]) continue;
@@ -639,7 +868,47 @@ void main() { outColor = vec4(0.95, 0.72, 0.44, 0.55); }`;
     state.explode = parseInt(explodeEl.value, 10) / 100;
     explodeOut.textContent = explodeEl.value + '%';
   });
-  document.getElementById('resetView').addEventListener('click', () => { resetView(); explodeEl.value = 0; state.explode = 0; explodeOut.textContent = '0%'; });
+  document.getElementById('resetView').addEventListener('click', () => {
+    resetView(); explodeEl.value = 0; state.explode = 0; explodeOut.textContent = '0%';
+    state.handYaw = 0.45; state.handPitch = 0.1; state.handZoom = 1;
+  });
+
+  const handClipEl = document.getElementById('handClip');
+  const animSeekEl = document.getElementById('animSeek');
+  const animTimeEl = document.getElementById('animTime');
+  const animPlayEl = document.getElementById('animPlay');
+  const animLoopEl = document.getElementById('animLoop');
+  const handRotateEl = document.getElementById('handRotate');
+  if (HANDS && HAND) {
+    for (const [name, a] of Object.entries(HAND.anims)) {
+      const o = document.createElement('option');
+      o.value = name; o.textContent = name.replace('AK47_1_', '');
+      handClipEl.append(o);
+    }
+    handClipEl.value = state.animName;
+    handClipEl.addEventListener('change', () => { selectHandAnim(handClipEl.value); updateStats(); });
+    animSeekEl.addEventListener('input', () => {
+      const dur = handClipDuration();
+      state.animTime = dur * parseInt(animSeekEl.value, 10) / 1000;
+      state.animPlaying = false; animPlayEl.checked = false;
+    });
+    animPlayEl.addEventListener('change', () => state.animPlaying = animPlayEl.checked);
+    animLoopEl.addEventListener('change', () => state.animLoop = animLoopEl.checked);
+    handRotateEl.addEventListener('change', () => state.handRotate = handRotateEl.checked);
+  }
+  function setMode(mode) {
+    if (mode === 'hands' && !(HANDS && HAND)) return;
+    state.mode = mode;
+    document.getElementById('modeWeapon').classList.toggle('active', mode === 'weapon');
+    document.getElementById('modeHands').classList.toggle('active', mode === 'hands');
+    document.getElementById('weaponControls').style.display = mode === 'weapon' ? '' : 'none';
+    document.getElementById('handControls').style.display = mode === 'hands' ? '' : 'none';
+    document.getElementById('slotHead').style.display = mode === 'weapon' ? '' : 'none';
+    document.getElementById('slots').style.display = mode === 'weapon' ? '' : 'none';
+    updateStats();
+  }
+  document.getElementById('modeWeapon').addEventListener('click', () => setMode('weapon'));
+  document.getElementById('modeHands').addEventListener('click', () => setMode('hands'));
 
   canvas.addEventListener('pointerdown', (e) => {
     state.dragging = true; state.lastX = e.clientX; state.lastY = e.clientY;
@@ -649,8 +918,13 @@ void main() { outColor = vec4(0.95, 0.72, 0.44, 0.55); }`;
     if (!state.dragging) return;
     const dx = e.clientX - state.lastX, dy = e.clientY - state.lastY;
     state.lastX = e.clientX; state.lastY = e.clientY;
-    state.yaw -= dx * 0.0075;
-    state.pitch = Math.max(-1.35, Math.min(1.35, state.pitch + dy * 0.006));
+    if (state.mode === 'hands') {
+      state.handYaw -= dx * 0.0075;
+      state.handPitch = Math.max(-1.35, Math.min(1.35, state.handPitch + dy * 0.006));
+    } else {
+      state.yaw -= dx * 0.0075;
+      state.pitch = Math.max(-1.35, Math.min(1.35, state.pitch + dy * 0.006));
+    }
   });
   function endDrag(e) {
     if (!state.dragging) return;
@@ -661,7 +935,11 @@ void main() { outColor = vec4(0.95, 0.72, 0.44, 0.55); }`;
   canvas.addEventListener('pointercancel', endDrag);
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
-    state.dist = Math.max(0.45, Math.min(4.5, state.dist * Math.exp(e.deltaY * 0.001)));
+    if (state.mode === 'hands') {
+      state.handZoom = Math.max(0.35, Math.min(3.5, state.handZoom * Math.exp(e.deltaY * 0.001)));
+    } else {
+      state.dist = Math.max(0.45, Math.min(4.5, state.dist * Math.exp(e.deltaY * 0.001)));
+    }
   }, { passive: false });
   canvas.addEventListener('dblclick', resetView);
 
@@ -678,12 +956,24 @@ void main() { outColor = vec4(0.95, 0.72, 0.44, 0.55); }`;
   function frame(t) {
     const dt = Math.min(0.05, (t - lastT) / 1000 || 0);
     lastT = t;
-    if (state.autoRotate && !state.dragging) state.yaw += dt * 0.18;
-    draw();
+    if (state.mode === 'hands') {
+      if (state.animPlaying) {
+        const dur = handClipDuration();
+        state.animTime += dt;
+        if (dur > 0 && state.animTime >= dur) {
+          if (state.animLoop) state.animTime %= dur;
+          else { state.animTime = dur; state.animPlaying = false; if (animPlayEl) animPlayEl.checked = false; }
+        }
+      }
+      if (state.handRotate && !state.dragging) state.handYaw += dt * 0.35;
+    } else if (state.autoRotate && !state.dragging) {
+      state.yaw += dt * 0.18;
+    }
+    draw(dt);
     requestAnimationFrame(frame);
   }
 
-  function draw() {
+  function draw(dt) {
     resize();
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0, 0, 0, 0);
@@ -702,13 +992,27 @@ void main() { outColor = vec4(0.95, 0.72, 0.44, 0.55); }`;
     const inset = getPanelInset();
     proj[8] = inset.right / Math.max(1, canvas.clientWidth);
     proj[9] = -inset.bottom / Math.max(1, canvas.clientHeight);
-    const cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+    const handsMode = state.mode === 'hands' && HAND;
+    if (handsMode) {
+      sampleHandPose(state.animName, state.animTime);
+      skinHand();
+      if (animTimeEl) animTimeEl.textContent = state.animTime.toFixed(2) + 's';
+      if (animSeekEl && document.activeElement !== animSeekEl) {
+        const dur = handClipDuration();
+        animSeekEl.value = dur > 0 ? Math.round(1000 * state.animTime / dur) : 0;
+      }
+    }
+    const tgt = handsMode ? HAND.center : state.target;
+    const yaw = handsMode ? state.handYaw : state.yaw;
+    const pitch = handsMode ? state.handPitch : state.pitch;
+    const dist = handsMode ? Math.max(0.22, HAND.radius * 2.35 * state.handZoom) : state.dist;
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
     const eye = [
-      state.target[0] + state.dist * cp * Math.sin(state.yaw),
-      state.target[1] + state.dist * sp,
-      state.target[2] + state.dist * cp * Math.cos(state.yaw)
+      tgt[0] + dist * cp * Math.sin(yaw),
+      tgt[1] + dist * sp,
+      tgt[2] + dist * cp * Math.cos(yaw)
     ];
-    const view = lookAt(eye, state.target, [0, 1, 0]);
+    const view = lookAt(eye, tgt, [0, 1, 0]);
 
     gl.useProgram(prog);
     gl.uniformMatrix4fv(U.proj, false, proj);
@@ -718,6 +1022,21 @@ void main() { outColor = vec4(0.95, 0.72, 0.44, 0.55); }`;
     gl.uniform1i(U.normal, 1);
     gl.uniform1i(U.mix, 2);
     gl.uniform1i(U.useNormal, state.normalMap ? 1 : 0);
+    gl.uniform3f(U.offset, 0, 0, 0);
+
+    if (handsMode) {
+      const ht = HAND.textures || {};
+      const texBase = GLTEX[ht.base] || whiteTex;
+      const texNormal = GLTEX[ht.normal] || flatNormalTex;
+      const texMix = GLTEX[ht.mix] || whiteTex;
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texBase);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texNormal);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, texMix);
+      gl.bindVertexArray(HAND.vao);
+      gl.drawElements(gl.TRIANGLES, HAND.idxCount, gl.UNSIGNED_SHORT, 0);
+      gl.bindVertexArray(null);
+      return;
+    }
 
     const pending = [];
     for (const slot of CFG.slots) {
@@ -771,6 +1090,7 @@ void main() { outColor = vec4(0.95, 0.72, 0.44, 0.55); }`;
   async function boot() {
     buildUI();
     initFallbackTextures();
+    initHands();
     resetView();
     const names = Object.keys(TEXSRC);
     const loadEl = document.getElementById('loadingText');
@@ -782,6 +1102,13 @@ void main() { outColor = vec4(0.95, 0.72, 0.44, 0.55); }`;
       if (loadEl) loadEl.textContent = `Decoding textures… ${done}/${names.length}`;
     }));
     updateStats();
+    if (HANDS && HAND && !state.animName) {
+      const first = Object.keys(HAND.anims)[0];
+      if (first) selectHandAnim(first);
+    }
+    if (HANDS && HAND) {
+      document.getElementById('modeHands').textContent = 'Hands + Animation (' + Object.keys(HAND.anims).length + ')';
+    }
     document.getElementById('loading').classList.add('hidden');
     requestAnimationFrame(frame);
   }

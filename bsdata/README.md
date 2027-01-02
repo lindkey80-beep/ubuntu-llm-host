@@ -54,13 +54,24 @@ patchlist, e.g. offline/cached), `--metadata-dir`/`--patch-cache` overrides, `--
 `build` writes into `--out` (default `ak47_viewer/`):
 
 - `index.html`, `style.css`, `viewer.js`, `README.md` — standalone offline WebGL2 viewer.
-- `data/parts.js`, `data/textures.js` — geometry and embedded JPEG texture data.
+- `data/parts.js`, `data/textures.js`, `data/hands.js` — geometry, embedded JPEG textures,
+  and the skinned first-person hand mesh + skeleton + decoded AK-47 viewmodel animations.
 - `assets/textures/*.png` — lossless ASTC-decoded textures.
-- `assets/meshes/*.obj` + `*.mtl` — base and optic exports.
-- `manifest.json` — metadata: slots, optics, sockets, skeleton, patch version, texture list.
+- `assets/meshes/*.obj` + `*.mtl` — base, optic, and rest-pose hand mesh exports.
+- `manifest.json` — metadata: slots, optics, sockets, hands skeleton/animations, patch version, texture list.
 
 Work/cache files live in `--work-dir` (default `bsdata_work/`): `base/`, `metadata/`,
 `patch_cache/`. Neither generated folder should be committed to `bsdata/`.
+
+## First-person hands & animations
+
+`build` also extracts the male first-person arms (`Character/Characters/Fps_arm/10051mv1_h`,
+model `char_male_10037mv24_hand`), including skin weights, `.MESSIAH` SkinSkeleton inverse
+bind matrices, the `Char/Animation_test_JP/base.skeleton` 116-node viewmodel rig, and
+embedded ACL 1.1 animation clips (`idle_pose`, `fire`, `fire_last`, `raise`, `raise_new`,
+`reload`, `reload_empty`, `inspect`, `drop`, `jog_pose`, `sprint_pose`). The viewer adds a
+**Hands + Animation** mode with clip selection, play/pause, looping, seeking, orbit and
+auto-orbit. All ACL decoding is pure Python (`bsdata/bslib/acl.py`).
 
 ## Documentation
 

@@ -23,6 +23,25 @@ type and folder lists (wide folder list when sentinel `0xFFFF` present), then en
 indices and count, then `count * 16` related hashes. Hash-to-path format:
 `ab/abcdef12-3456-7890-abcd-ef1234567890`.
 
+## `.skeleton`, `.anim`, ACL clips, SkinSkeleton
+
+- `.skeleton`: magic + string table (u8 count, NUL keys), then u32 `data_start-12`, varint
+  node count, BFS schema of `(key_index, child_count)` varint pairs, then tokens
+  `[0][type]`: 1=NUL string, 2=u32, 3=u8, 5=f32, 6=f64. Nodes/sockets expose
+  `identifier` and `transform` (`row0..row3`, row-vector 3x4 matrices).
+- `.anim`: u32 duration ms at offset 32; u16 track count at 48; tracks
+  `[u8 len][name][u16 id]`; embedded ACL `CompressedClip` tag `0xac10ac10` (clip starts
+  8 bytes before tag).
+- ACL clip: 16-byte `CompressedClip`, 32-byte header (bone/segment counts, variable
+  formats `4/3/3`, range reduction flags, sample count/rate, relative offsets), 20-byte
+  segment headers, bitsets, clip/segment ranges, variable bit-rate tracks. Rotations are
+  positive-W quaternions; translation `.w` is ignored (SSE read-ahead garbage in the
+  reference decoder). Viewer keyframes are exported at native 60/120 Hz.
+- `.MESSIAH` SkinSkeleton: `.MESSIAH` header, u16 bone count at offset 18, records
+  `[u8 name_len][12f inverse-bind row-vector matrix][name]`.
+- Skinned mesh stream 2 `W4B_I4B`: per vertex 4 byte weights (sum 255) and 4 byte bone
+  indices into the SkinSkeleton bone list.
+
 ## `.MESSIAH` v8 mesh
 
 Offset 0x10: marker/submesh packed value (`b[0x10:0x14] == 00 00 01 00`, upper 16 bits = submesh count).

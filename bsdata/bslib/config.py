@@ -222,7 +222,30 @@ SOCKETS = [
     "HP_laser_attach_fx",
 ]
 
-SKELETON = "Char/Weapon/AK47/base.skeleton (anim prefix AK47_1_*)"
+SKELETON = "Char/Weapon/AK47/base.skeleton (weapon bolt) + Char/Animation_test_JP/base.skeleton (FPS arms)"
+
+# First-person hands/arms paired with the AK-47 viewmodel rig. The JP skeleton
+# shares the Bip001 arm and 10037mv29 hand bone hierarchy.
+HANDS_MODEL_NAME = "char_male_10037mv24_hand"
+HANDS_FOLDER = "Character/Characters/Fps_arm/10051mv1_h"
+HANDS_SKELETON_PATH = "Char/Animation_test_JP/base.skeleton"
+HANDS_ANIM_PREFIX = "Char/Animation_test_JP/ani/"
+HANDS_ANIM_NAMES = [
+    "AK47_1_idle_pose",
+    "AK47_1_fire",
+    "AK47_1_fire_last",
+    "AK47_1_raise",
+    "AK47_1_raise_new",
+    "AK47_1_reload",
+    "AK47_1_reload_empty",
+    "AK47_1_inspect",
+    "AK47_1_drop",
+    "AK47_1_jog_pose",
+    "AK47_1_sprint_pose",
+]
+HANDS_ANIMATIONS = [
+    (name, HANDS_ANIM_PREFIX + name + ".anim") for name in HANDS_ANIM_NAMES
+]
 RECEIVER_NOTE = (
     "Base receiver resolved from shared Effect/Effect_com/ytwf/AKv2_H_P4v1 "
     "(same AKv1 P4 receiver family). Mesh coords are in assembled weapon space."
@@ -234,5 +257,7 @@ MANIFEST_NOTES = [
     "All 20 AK-47 optics/scopes retrieved from official patch CDN; painted material submeshes only.",
     "Emissive reticle/glass overlay submeshes are intentionally omitted.",
     "Missing optic mix textures fall back to the viewer dark material color [78, 82, 92].",
+    "First-person hands extracted from Fps_arm/10051mv1_h (char_male_10037mv24_hand) with the full 116-node JP viewmodel skeleton and 38-bone skin weights.",
+    "AK47 viewmodel hand animations decoded from embedded ACL 1.1 clips (exact 60/120 Hz keyframes) via pure-Python decoder.",
     "OBJ + lossless PNG assets are in assets/meshes and assets/textures; textures.js embeds JPEG previews for offline viewing.",
 ]
